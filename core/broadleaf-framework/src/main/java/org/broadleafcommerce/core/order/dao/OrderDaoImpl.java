@@ -55,7 +55,6 @@ import jakarta.annotation.Resource;
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
@@ -84,14 +83,10 @@ public class OrderDaoImpl implements OrderDao {
 
     @Override
     public Order readOrderById(final Long orderId) {
-        TypedQuery<Order> query = em.createQuery("SELECT o FROM OrderImpl o WHERE o.id= :orderId", Order.class);
-        query.setParameter("orderId", orderId);
-        query.setHint(QueryHints.HINT_CACHEABLE, true);
-        query.setHint(QueryHints.HINT_CACHE_REGION, "query.Order");
-        Order order = null;
-        try {
-            order = query.getSingleResult();
-        } catch (NoResultException e) {
+        // em.find serves an order already in the persistence context (or the second-level cache) without the
+        // session-wide auto-flush a JPQL query by id triggers, which cascades over every item of a loaded cart.
+        Order order = orderId == null ? null : em.find(OrderImpl.class, orderId);
+        if (order == null) {
             LOG.warn(String.format("Could not find order by ID %s", orderId));
         }
         return order;

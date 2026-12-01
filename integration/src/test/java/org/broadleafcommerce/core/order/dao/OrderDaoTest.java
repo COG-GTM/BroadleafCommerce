@@ -60,6 +60,12 @@ public class OrderDaoTest extends TestNGSiteIntegrationSetup {
         assert result != null;
     }
 
+    @Test(groups = { "readOrder" }, dependsOnGroups = { "createOrder" })
+    public void readOrderByIdReturnsNullForMissingOrUnsetId() {
+        assert orderDao.readOrderById(-1L) == null;
+        assert orderDao.readOrderById(null) == null;
+    }
+
     @Test(groups = { "readOrdersForCustomer" }, dependsOnGroups = { "readCustomer", "createOrder" })
     @Transactional
     public void readOrdersForCustomer() {
