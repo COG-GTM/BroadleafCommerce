@@ -17,18 +17,25 @@
  */
 package org.broadleafcommerce.core.order.dao;
 
+import org.broadleafcommerce.common.site.domain.SiteImpl;
+import org.broadleafcommerce.common.web.BroadleafRequestContext;
 import org.broadleafcommerce.core.order.OrderDataProvider;
 import org.broadleafcommerce.core.order.domain.Order;
 import org.broadleafcommerce.profile.core.domain.Customer;
 import org.broadleafcommerce.profile.core.service.CustomerService;
 import org.broadleafcommerce.test.TestNGSiteIntegrationSetup;
+import org.hibernate.Session;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.transaction.annotation.Transactional;
 import org.testng.annotations.Test;
 
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.List;
 
 import jakarta.annotation.Resource;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 public class OrderDaoTest extends TestNGSiteIntegrationSetup {
 
@@ -40,6 +47,10 @@ public class OrderDaoTest extends TestNGSiteIntegrationSetup {
 
     @Resource
     private CustomerService customerService;
+
+    @PersistenceContext(unitName = "blPU")
+    private EntityManager em;
+
 
     @Test(groups = { "createOrder" }, dataProvider = "basicOrder", dataProviderClass = OrderDataProvider.class, dependsOnGroups = { "readCustomer", "createPhone" })
     @Rollback(false)
@@ -58,6 +69,75 @@ public class OrderDaoTest extends TestNGSiteIntegrationSetup {
     public void readOrderById() {
         Order result = orderDao.readOrderById(orderId);
         assert result != null;
+    }
+
+    @Test(groups = { "readOrder" }, dependsOnGroups = { "createOrder" })
+    public void readOrderByIdReturnsNullForMissingOrUnsetId() {
+        assert orderDao.readOrderById(-1L) == null;
+        assert orderDao.readOrderById(null) == null;
+    }
+
+    @Test(groups = { "readOrder" }, dependsOnGroups = { "createOrder" })
+    @Transactional
+    public void readOrderByIdReusesManagedOrderWithoutFlushing() {
+        Order order = orderDao.readOrderById(orderId);
+        String pendingName = "pending-" + System.nanoTime();
+        order.setName(pendingName);
+
+        assert orderDao.readOrderById(orderId) == order;
+        assert !pendingName.equals(readNameFromDatabase(orderId));
+
+        Order refreshed = orderDao.readOrderById(orderId, true);
+        assert pendingName.equals(refreshed.getName());
+    }
+
+    @Test(groups = { "readOrder" }, dependsOnGroups = { "createOrder" })
+    @Transactional
+    public void readOrderByIdIgnoresOrderRemovedInSession() {
+        Order order = orderDao.create();
+        order.setCustomer(customerService.readCustomerByUsername("customer1"));
+        order = orderDao.save(order);
+        Long id = order.getId();
+        assert orderDao.readOrderById(id) == order;
+
+        em.remove(order);
+        assert orderDao.readOrderById(id) == null;
+    }
+
+    @Test(groups = { "readOrder" }, dependsOnGroups = { "createOrder" })
+    @Transactional
+    public void readOrderByIdQueriesWhenASiteIsSet() {
+        Order order = orderDao.readOrderById(orderId);
+        String pendingName = "site-" + System.nanoTime();
+        order.setName(pendingName);
+
+        BroadleafRequestContext existing = BroadleafRequestContext.getBroadleafRequestContext(false);
+        BroadleafRequestContext brc = existing != null ? existing : BroadleafRequestContext.getBroadleafRequestContext();
+        org.broadleafcommerce.common.site.domain.Site previousSite = brc.getNonPersistentSite();
+        Boolean previousIgnoreSite = brc.getIgnoreSite();
+        brc.setNonPersistentSite(new SiteImpl());
+        brc.setIgnoreSite(false);
+        try {
+            assert orderDao.readOrderById(orderId) == order;
+            assert pendingName.equals(readNameFromDatabase(orderId));
+        } finally {
+            brc.setNonPersistentSite(previousSite);
+            brc.setIgnoreSite(previousIgnoreSite);
+            if (existing == null) {
+                BroadleafRequestContext.setBroadleafRequestContext(null);
+            }
+        }
+    }
+
+    private String readNameFromDatabase(Long id) {
+        return em.unwrap(Session.class).doReturningWork(connection -> {
+            try (PreparedStatement ps = connection.prepareStatement("SELECT NAME FROM BLC_ORDER WHERE ORDER_ID = ?")) {
+                ps.setLong(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? rs.getString(1) : null;
+                }
+            }
+        });
     }
 
     @Test(groups = { "readOrdersForCustomer" }, dependsOnGroups = { "readCustomer", "createOrder" })

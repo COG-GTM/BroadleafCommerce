@@ -37,7 +37,12 @@ import org.broadleafcommerce.core.payment.domain.OrderPayment;
 import org.broadleafcommerce.core.payment.domain.PaymentTransaction;
 import org.broadleafcommerce.profile.core.domain.Customer;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.engine.spi.EntityEntry;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.engine.spi.Status;
 import org.hibernate.jpa.QueryHints;
+import org.hibernate.persister.entity.EntityPersister;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -84,6 +89,40 @@ public class OrderDaoImpl implements OrderDao {
 
     @Override
     public Order readOrderById(final Long orderId) {
+        Order managed = findManagedOrder(orderId);
+        return managed != null ? managed : queryOrderById(orderId);
+    }
+
+    /**
+     * Returns the order if this persistence context already holds it, so repeated lookups of the cart in one request
+     * skip the session-wide auto-flush (a dirty check of every loaded cart item) that a JPQL query triggers. A miss,
+     * or an order removed in this session, falls back to the query, which keeps its filters and query cache. With a
+     * current site the query is always used, since the site may have changed since the order was loaded.
+     */
+    protected Order findManagedOrder(final Long orderId) {
+        if (orderId == null) {
+            return null;
+        }
+        BroadleafRequestContext brc = BroadleafRequestContext.getBroadleafRequestContext(false);
+        if (brc != null && brc.getNonPersistentSite() != null && !brc.getIgnoreSite()) {
+            return null;
+        }
+        EntityManager boundEm = EntityManagerFactoryUtils.getTransactionalEntityManager(em.getEntityManagerFactory());
+        if (boundEm == null) {
+            return null;
+        }
+        SessionImplementor session = boundEm.unwrap(SessionImplementor.class);
+        EntityPersister persister = session.getFactory().getMetamodel().entityPersister(OrderImpl.class);
+        org.hibernate.engine.spi.PersistenceContext persistenceContext = session.getPersistenceContext();
+        Object entity = persistenceContext.getEntity(session.generateEntityKey(orderId, persister));
+        if (!(entity instanceof Order)) {
+            return null;
+        }
+        EntityEntry entry = persistenceContext.getEntry(entity);
+        return entry != null && entry.getStatus() == Status.MANAGED ? (Order) entity : null;
+    }
+
+    protected Order queryOrderById(final Long orderId) {
         TypedQuery<Order> query = em.createQuery("SELECT o FROM OrderImpl o WHERE o.id= :orderId", Order.class);
         query.setParameter("orderId", orderId);
         query.setHint(QueryHints.HINT_CACHEABLE, true);
@@ -120,8 +159,13 @@ public class OrderDaoImpl implements OrderDao {
     @Override
     @Transactional("blTransactionManager")
     public Order readOrderById(final Long orderId, boolean refresh) {
+        boolean managed = refresh && findManagedOrder(orderId) != null;
         Order order = readOrderById(orderId);
         if (refresh) {
+            if (managed) {
+                // run the query skipped for the managed order, so its auto-flush applies before the refresh as before
+                queryOrderById(orderId);
+            }
             em.refresh(order);
         }
         return order;
