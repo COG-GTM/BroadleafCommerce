@@ -111,14 +111,21 @@ public class OrderDaoTest extends TestNGSiteIntegrationSetup {
         String pendingName = "site-" + System.nanoTime();
         order.setName(pendingName);
 
-        BroadleafRequestContext brc = BroadleafRequestContext.getBroadleafRequestContext();
+        BroadleafRequestContext existing = BroadleafRequestContext.getBroadleafRequestContext(false);
+        BroadleafRequestContext brc = existing != null ? existing : BroadleafRequestContext.getBroadleafRequestContext();
         org.broadleafcommerce.common.site.domain.Site previousSite = brc.getNonPersistentSite();
+        Boolean previousIgnoreSite = brc.getIgnoreSite();
         brc.setNonPersistentSite(new SiteImpl());
+        brc.setIgnoreSite(false);
         try {
             assert orderDao.readOrderById(orderId) == order;
             assert pendingName.equals(readNameFromDatabase(orderId));
         } finally {
             brc.setNonPersistentSite(previousSite);
+            brc.setIgnoreSite(previousIgnoreSite);
+            if (existing == null) {
+                BroadleafRequestContext.setBroadleafRequestContext(null);
+            }
         }
     }
 
