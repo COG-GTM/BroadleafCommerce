@@ -159,10 +159,13 @@ public class OrderDaoImpl implements OrderDao {
     @Override
     @Transactional("blTransactionManager")
     public Order readOrderById(final Long orderId, boolean refresh) {
+        boolean managed = refresh && findManagedOrder(orderId) != null;
         Order order = readOrderById(orderId);
         if (refresh) {
-            // write pending changes first, as the query's auto-flush did, so the refresh does not discard them
-            em.flush();
+            if (managed) {
+                // run the query skipped for the managed order, so its auto-flush applies before the refresh as before
+                queryOrderById(orderId);
+            }
             em.refresh(order);
         }
         return order;
