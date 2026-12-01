@@ -96,10 +96,15 @@ public class OrderDaoImpl implements OrderDao {
     /**
      * Returns the order if this persistence context already holds it, so repeated lookups of the cart in one request
      * skip the session-wide auto-flush (a dirty check of every loaded cart item) that a JPQL query triggers. A miss,
-     * or an order removed in this session, falls back to the query, which keeps its filters and query cache.
+     * or an order removed in this session, falls back to the query, which keeps its filters and query cache. With a
+     * current site the query is always used, since the site may have changed since the order was loaded.
      */
     protected Order findManagedOrder(final Long orderId) {
         if (orderId == null) {
+            return null;
+        }
+        BroadleafRequestContext brc = BroadleafRequestContext.getBroadleafRequestContext(false);
+        if (brc != null && brc.getNonPersistentSite() != null && !brc.getIgnoreSite()) {
             return null;
         }
         EntityManager boundEm = EntityManagerFactoryUtils.getTransactionalEntityManager(em.getEntityManagerFactory());

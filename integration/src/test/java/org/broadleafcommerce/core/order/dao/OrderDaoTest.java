@@ -17,6 +17,8 @@
  */
 package org.broadleafcommerce.core.order.dao;
 
+import org.broadleafcommerce.common.site.domain.SiteImpl;
+import org.broadleafcommerce.common.web.BroadleafRequestContext;
 import org.broadleafcommerce.core.order.OrderDataProvider;
 import org.broadleafcommerce.core.order.domain.Order;
 import org.broadleafcommerce.profile.core.domain.Customer;
@@ -48,6 +50,7 @@ public class OrderDaoTest extends TestNGSiteIntegrationSetup {
 
     @PersistenceContext(unitName = "blPU")
     private EntityManager em;
+
 
     @Test(groups = { "createOrder" }, dataProvider = "basicOrder", dataProviderClass = OrderDataProvider.class, dependsOnGroups = { "readCustomer", "createPhone" })
     @Rollback(false)
@@ -99,6 +102,24 @@ public class OrderDaoTest extends TestNGSiteIntegrationSetup {
 
         em.remove(order);
         assert orderDao.readOrderById(id) == null;
+    }
+
+    @Test(groups = { "readOrder" }, dependsOnGroups = { "createOrder" })
+    @Transactional
+    public void readOrderByIdQueriesWhenASiteIsSet() {
+        Order order = orderDao.readOrderById(orderId);
+        String pendingName = "site-" + System.nanoTime();
+        order.setName(pendingName);
+
+        BroadleafRequestContext brc = BroadleafRequestContext.getBroadleafRequestContext();
+        org.broadleafcommerce.common.site.domain.Site previousSite = brc.getNonPersistentSite();
+        brc.setNonPersistentSite(new SiteImpl());
+        try {
+            assert orderDao.readOrderById(orderId) == order;
+            assert pendingName.equals(readNameFromDatabase(orderId));
+        } finally {
+            brc.setNonPersistentSite(previousSite);
+        }
     }
 
     private String readNameFromDatabase(Long id) {
