@@ -159,9 +159,10 @@ public class OrderDaoImpl implements OrderDao {
     @Override
     @Transactional("blTransactionManager")
     public Order readOrderById(final Long orderId, boolean refresh) {
-        // the query's auto-flush writes pending changes before the refresh would discard them
-        Order order = refresh ? queryOrderById(orderId) : readOrderById(orderId);
+        Order order = readOrderById(orderId);
         if (refresh) {
+            // write pending changes first, as the query's auto-flush did, so the refresh does not discard them
+            em.flush();
             em.refresh(order);
         }
         return order;
