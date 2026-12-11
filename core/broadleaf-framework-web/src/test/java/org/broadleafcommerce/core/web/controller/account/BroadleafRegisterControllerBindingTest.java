@@ -65,7 +65,7 @@ public class BroadleafRegisterControllerBindingTest {
         CustomerService customerService = EasyMock.niceMock(CustomerService.class);
         registeredCustomer = EasyMock.newCapture();
         EasyMock.expect(customerService.registerCustomer(
-                EasyMock.capture(registeredCustomer), EasyMock.anyString(), EasyMock.anyString()))
+                EasyMock.capture(registeredCustomer), EasyMock.eq("Passw0rd"), EasyMock.eq("Passw0rd")))
                 .andAnswer(() -> (Customer) EasyMock.getCurrentArguments()[0])
                 .anyTimes();
 
