@@ -121,7 +121,10 @@ public class MvelHelperTest extends TestCase {
                 "MvelHelper.evaluateRule(\"true\", null)",
                 "locale.removeAllTranslations() == null",
                 "locale.addTranslation(\"x\") == null",
-                "locale.clearCache() == null"
+                "locale.clearCache() == null",
+                "StringUtils.repeat(\"x\", 1000000000).isEmpty()",
+                "StringUtils.leftPad(\"x\", 1000000000).isEmpty()",
+                "\"x\".repeat(1000000000).isEmpty()"
         };
         MvelHelper.setTestMode(true);
         try {

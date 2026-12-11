@@ -52,7 +52,7 @@ public final class MvelRuleSandbox {
             "getHibernateLazyInitializer", "getSession", "unwrap", "getEntityManager", "getApplicationContext",
             "getBean", "getServletContext", "getRequestDispatcher", "lookup", "add", "addAll", "remove", "removeAll", "removeIf", "retainAll", "clear", "put",
             "putAll", "putIfAbsent", "replaceAll", "compute", "computeIfAbsent", "computeIfPresent", "merge",
-            "persist", "flush", "delete", "save", "set");
+            "persist", "flush", "delete", "save", "set", "repeat", "leftPad", "rightPad", "center");
 
     /**
      * The rule builder emits fully qualified calls to commons-lang3 StringUtils (see DataDTOToMVELTranslator) and legacy
