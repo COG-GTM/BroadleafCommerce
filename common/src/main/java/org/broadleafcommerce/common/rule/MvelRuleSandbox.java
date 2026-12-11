@@ -60,7 +60,10 @@ public final class MvelRuleSandbox {
      */
     private static final Pattern ALLOWED_QUALIFIED_TYPE = Pattern.compile(
             "(?<![A-Za-z0-9_$.])(?:org\\.apache\\.commons\\.lang3|java\\.text)\\.(StringUtils|DateFormat)(?=\\s*\\.)");
-    private static final Pattern SETTER = Pattern.compile("^set[A-Z_$].*");
+    private static final Pattern MUTATOR = Pattern.compile(
+            "^(set|add|remove|clear|put|delete|update|create|save|persist|merge|reset|assign|apply|increment|decrement|"
+                    + "finalize|move|replace|register|unregister|refresh|detach|evict|execute|run|call|submit|send)"
+                    + "[A-Z_$0-9].*");
     private static final Pattern COMPARISON_OPERATOR_RUN = Pattern.compile("^(==|!=|<=|>=|~=)[-+!~]*$");
     private static final String OPERATOR_CHARS = "=!<>&|+-*/%^~";
     private static final String STRUCTURAL_CHARS = ".,()[]?:";
@@ -127,7 +130,7 @@ public final class MvelRuleSandbox {
                 if (BLOCKED_KEYWORDS.contains(identifier)) {
                     return "Keyword not allowed: " + identifier;
                 }
-                if (BLOCKED_MEMBERS.contains(identifier) || SETTER.matcher(identifier).matches()) {
+                if (BLOCKED_MEMBERS.contains(identifier) || MUTATOR.matcher(identifier).matches()) {
                     return "Method or property not allowed: " + identifier;
                 }
                 boolean startsUpperCase = Character.isUpperCase(identifier.charAt(0));

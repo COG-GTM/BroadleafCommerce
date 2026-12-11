@@ -115,7 +115,10 @@ public class MvelHelperTest extends TestCase {
                 "new java.util.ArrayList() != null",
                 "Thread.currentThread() != null",
                 "(locale.localeCode = \"FR\") != null",
-                "MvelHelper.evaluateRule(\"true\", null)"
+                "MvelHelper.evaluateRule(\"true\", null)",
+                "locale.removeAllTranslations() == null",
+                "locale.addTranslation(\"x\") == null",
+                "locale.clearCache() == null"
         };
         MvelHelper.setTestMode(true);
         try {
