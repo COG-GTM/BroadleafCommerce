@@ -42,6 +42,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -274,13 +275,14 @@ public class MvelHelper {
      */
     protected static String unescapeUnicode(String input) {
         if (input == null) return null;
-        input = Pattern.compile("(?<=.intersection).*?(?=.size)").matcher(input).replaceAll(mr -> mr.group()
-                .replace("\\u0022", "&quot;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\\u0027", "'")
-                .replace("\\u005C", "\\")
-        );
+        input = Pattern.compile("(?<=.intersection).*?(?=.size)").matcher(input).replaceAll(mr -> Matcher.quoteReplacement(
+                mr.group()
+                        .replace("\\u0022", "&quot;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                        .replace("\\u0027", "'")
+                        .replace("\\u005C", "\\")
+        ));
         return input;
     }
 

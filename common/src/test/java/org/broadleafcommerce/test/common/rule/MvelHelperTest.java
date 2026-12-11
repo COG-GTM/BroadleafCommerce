@@ -147,6 +147,22 @@ public class MvelHelperTest extends TestCase {
     }
 
     /**
+     * Collection operands containing "$", "\\" or escaped quotes must stay literal values.
+     */
+    public void testCollectionOperandSpecialCharactersStayLiteral() {
+        Locale testLocale = new LocaleImpl();
+        testLocale.setLocaleCode("u$s");
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("locale", testLocale);
+        assertTrue(MvelHelper.evaluateRule(
+                "CollectionUtils.intersection(?locale.?localeCode,[\"u$s\", \"a\\\"b\"]).size()>0", parameters));
+
+        testLocale.setLocaleCode("a\"b");
+        assertTrue(MvelHelper.evaluateRule(
+                "CollectionUtils.intersection(?locale.?localeCode,[\"u$s\", \"a\\\"b\"]).size()>0", parameters));
+    }
+
+    /**
      * Tests MVEL syntax for accessing request property map values.   
      */
     @SuppressWarnings({ "rawtypes", "unchecked" })
