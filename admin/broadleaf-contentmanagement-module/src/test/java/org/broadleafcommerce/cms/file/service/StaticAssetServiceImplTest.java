@@ -17,14 +17,25 @@
  */
 package org.broadleafcommerce.cms.file.service;
 
+import org.broadleafcommerce.cms.file.StaticAssetMultiTenantExtensionManager;
+import org.broadleafcommerce.cms.file.dao.StaticAssetDao;
+import org.broadleafcommerce.cms.file.domain.StaticAsset;
 import org.broadleafcommerce.common.file.service.StaticAssetPathServiceImpl;
+import org.broadleafcommerce.openadmin.server.service.artifact.image.ImageArtifactProcessor;
+import org.easymock.EasyMock;
 import org.junit.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 import static junit.framework.TestCase.assertTrue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 /**
  * Created by bpolster.
@@ -100,6 +111,63 @@ public class StaticAssetServiceImplTest {
         assetService.validateFileExtension(file);
         file = new MockMultipartFile("img.png", this.getClass().getResourceAsStream("/testfile/img.png"));
         assetService.validateFileExtension(file);
+    }
+
+    @Test
+    public void testUploadedFileNamePathSegmentsAreStripped() {
+        StaticAssetServiceImpl assetService = createUploadAssetService();
+        Map<String, String> properties = new HashMap<>();
+        properties.put("entityType", "product");
+        properties.put("entityId", "1");
+
+        StaticAsset asset = assetService.createStaticAssetFromFile(
+                textFile("../../../../webapps/ROOT/shell.jsp"), properties);
+        assertEquals("/product/1/shell.jsp", asset.getFullUrl());
+        assertEquals("shell.jsp", asset.getName());
+
+        asset = assetService.createStaticAssetFromFile(textFile("..\\..\\..\\webapps\\ROOT\\shell.jsp"), null);
+        assertEquals("/shell.jsp", asset.getFullUrl());
+    }
+
+    @Test
+    public void testUploadedFileNameWithoutBaseNameIsRejected() {
+        StaticAssetServiceImpl assetService = createUploadAssetService();
+        assertThrows(IllegalArgumentException.class,
+                () -> assetService.createStaticAssetFromFile(textFile("../.."), null));
+    }
+
+    @Test
+    public void testAssetUrlWithTraversalSegmentIsRejected() {
+        StaticAssetServiceImpl assetService = createUploadAssetService();
+        Map<String, String> properties = new HashMap<>();
+        properties.put("entityType", "product");
+        properties.put("entityId", "..");
+
+        assertThrows(IllegalArgumentException.class, () -> assetService.createStaticAsset(
+                new ByteArrayInputStream(new byte[]{'a'}), "shell.jsp", 1, properties));
+    }
+
+    private MockMultipartFile textFile(String originalFilename) {
+        return new MockMultipartFile("file", originalFilename, "text/plain",
+                "<% out.println(1); %>".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private StaticAssetServiceImpl createUploadAssetService() {
+        StaticAssetDao staticAssetDao = EasyMock.createNiceMock(StaticAssetDao.class);
+        EasyMock.expect(staticAssetDao.addOrUpdateStaticAsset(EasyMock.anyObject(StaticAsset.class), EasyMock.anyBoolean()))
+                .andAnswer(() -> (StaticAsset) EasyMock.getCurrentArguments()[0]).anyTimes();
+        StaticAssetStorageService storageService = EasyMock.createNiceMock(StaticAssetStorageService.class);
+        ImageArtifactProcessor imageArtifactProcessor = EasyMock.createNiceMock(ImageArtifactProcessor.class);
+        EasyMock.replay(staticAssetDao, storageService, imageArtifactProcessor);
+
+        StaticAssetServiceImpl assetService = new StaticAssetServiceImpl();
+        assetService.staticAssetDao = staticAssetDao;
+        assetService.staticAssetStorageService = storageService;
+        assetService.imageArtifactProcessor = imageArtifactProcessor;
+        assetService.staticAssetExtensionManager = new StaticAssetMultiTenantExtensionManager();
+        assetService.shouldAcceptNonImageAsset = true;
+        assetService.storeAssetsOnFileSystem = true;
+        return assetService;
     }
 
 }

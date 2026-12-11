@@ -39,6 +39,7 @@ import org.broadleafcommerce.common.file.service.GloballySharedInputStream;
 import org.broadleafcommerce.common.io.ConcurrentFileOutputStream;
 import org.broadleafcommerce.common.util.StreamCapableTransactionalOperationAdapter;
 import org.broadleafcommerce.common.util.StreamingTransactionCapableUtil;
+import org.broadleafcommerce.common.util.StringUtil;
 import org.broadleafcommerce.openadmin.server.service.artifact.ArtifactService;
 import org.broadleafcommerce.openadmin.server.service.artifact.image.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -441,10 +442,19 @@ public class StaticAssetStorageServiceImpl implements StaticAssetStorageService 
                             + FilenameUtils.separatorsToSystem(staticAsset.getFullUrl())
             );
 
+            File workAreaDir = new File(tempWorkArea.getFilePathLocation()).getCanonicalFile();
+            File destFile = destFileName == null ? null : new File(destFileName);
+            File canonicalDestFile = destFile == null ? null : destFile.getCanonicalFile();
+            if (canonicalDestFile == null || canonicalDestFile.equals(workAreaDir)
+                    || !canonicalDestFile.toPath().startsWith(workAreaDir.toPath())) {
+                broadleafFileService.closeWorkArea(tempWorkArea);
+                throw new IOException("Static asset path resolves outside of the asset work area: "
+                        + StringUtil.sanitize(staticAsset.getFullUrl()));
+            }
+
             InputStream input = fileInputStream;
             byte[] buffer = new byte[getFileBufferSize()];
 
-            File destFile = new File(destFileName);
             if (!destFile.getParentFile().exists()) {
                 if (!destFile.getParentFile().mkdirs()) {
                     if (!destFile.getParentFile().exists()) {

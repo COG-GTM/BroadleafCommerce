@@ -17,6 +17,7 @@
  */
 package org.broadleafcommerce.common.file.service;
 
+import org.broadleafcommerce.common.file.FileServiceException;
 import org.broadleafcommerce.common.file.domain.FileWorkArea;
 
 import java.io.File;
@@ -148,5 +149,48 @@ public class BroadleafFileServiceImplTest extends TestCase {
 
         resource = bfs.getResource("test5.txt");
         assertFalse(resource.exists());
+    }
+
+    public void testGetLocalResourceRejectsPathOutsideBaseDirectory() throws Exception {
+        try {
+            bfs.getLocalResource("../escaped.jsp");
+            fail("Expected a FileServiceException for a resource outside the base directory");
+        } catch (FileServiceException e) {
+            // expected
+        }
+        try {
+            bfs.getSharedLocalResource("/product/1/../../../escaped.jsp");
+            fail("Expected a FileServiceException for a resource outside the base directory");
+        } catch (FileServiceException e) {
+            // expected
+        }
+
+        String baseDirectory = new File(bfs.getBaseDirectory(true)).getAbsolutePath();
+        assertTrue(bfs.getLocalResource("/product/1/ok.jsp").getAbsolutePath().startsWith(baseDirectory));
+    }
+    public void testGetLocalResourceAllowsRelativeBaseDirectory() throws Exception {
+        bfs.tempFileSystemBaseDirectory = ".";
+        try {
+            File expected = new File("product" + File.separator + "1" + File.separator + "ok.jsp");
+            assertEquals(expected.getAbsoluteFile().toPath().normalize(),
+                    bfs.getLocalResource("/product/1/ok.jsp").getAbsoluteFile().toPath().normalize());
+            try {
+                bfs.getSharedLocalResource("../escaped.jsp");
+                fail("Expected a FileServiceException for a resource outside the base directory");
+            } catch (FileServiceException e) {
+                // expected
+            }
+        } finally {
+            bfs.tempFileSystemBaseDirectory = null;
+        }
+    }
+    public void testGetLocalResourceAllowsBackslashSeparatedBaseDirectory() throws Exception {
+        String baseDirectory = new File(bfs.getBaseDirectory(true)).getAbsolutePath();
+        bfs.tempFileSystemBaseDirectory = baseDirectory.replace('/', '\\');
+        try {
+            assertTrue(bfs.getLocalResource("/product/1/ok.jsp").getAbsolutePath().startsWith(baseDirectory));
+        } finally {
+            bfs.tempFileSystemBaseDirectory = null;
+        }
     }
 }
