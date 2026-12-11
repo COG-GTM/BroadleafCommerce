@@ -17,22 +17,61 @@
  */
 package org.broadleafcommerce.cms.web;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+/**
+ * Renders preview templates for requests under {@code /preview/}. Only templates listed in the
+ * {@code preview.template.allowed.paths} property can be previewed; the request path is used solely as a
+ * lookup key and is never passed to the view resolver.
+ */
 @Controller
 @RequestMapping(PreviewTemplateController.REQUEST_MAPPING_PREFIX + "**")
 public class PreviewTemplateController {
     public static final String REQUEST_MAPPING_PREFIX = "/preview/";
-    private final String templatePathPrefix = "templates";
+    private static final String TEMPLATE_PATH_PREFIX = "templates/";
+    private static final Pattern SAFE_TEMPLATE_PATH = Pattern.compile("[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*(\\.[A-Za-z0-9]+)?");
+
+    protected Map<String, String> previewViewNames = Collections.emptyMap();
+
+    @Value("${preview.template.allowed.paths:}")
+    public void setAllowedTemplatePaths(String allowedTemplatePaths) {
+        Map<String, String> viewNames = new HashMap<>();
+        for (String entry : allowedTemplatePaths.split(",")) {
+            String templatePath = entry.trim().replaceFirst("^/+", "");
+            if (templatePath.isEmpty()) {
+                continue;
+            }
+            if (!SAFE_TEMPLATE_PATH.matcher(templatePath).matches()) {
+                throw new IllegalArgumentException("Invalid preview template path: " + entry.trim());
+            }
+            viewNames.put(templatePath, TEMPLATE_PATH_PREFIX + templatePath);
+        }
+        previewViewNames = Collections.unmodifiableMap(viewNames);
+    }
 
     @RequestMapping
     public String displayPreview(HttpServletRequest httpServletRequest) {
         String requestURIPrefix = httpServletRequest.getContextPath() + REQUEST_MAPPING_PREFIX;
-        String templatePath = httpServletRequest.getRequestURI().substring(requestURIPrefix.length() - 1);
-        return templatePathPrefix + templatePath;
+        String requestURI = httpServletRequest.getRequestURI();
+        String viewName = null;
+        if (requestURI != null && requestURI.startsWith(requestURIPrefix)) {
+            viewName = previewViewNames.get(requestURI.substring(requestURIPrefix.length()));
+        }
+        if (viewName == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return viewName;
     }
 
 }
