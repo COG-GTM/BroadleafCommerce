@@ -184,4 +184,13 @@ public class BroadleafFileServiceImplTest extends TestCase {
             bfs.tempFileSystemBaseDirectory = null;
         }
     }
+    public void testGetLocalResourceAllowsBackslashSeparatedBaseDirectory() throws Exception {
+        String baseDirectory = new File(bfs.getBaseDirectory(true)).getAbsolutePath();
+        bfs.tempFileSystemBaseDirectory = baseDirectory.replace('/', '\\');
+        try {
+            assertTrue(bfs.getLocalResource("/product/1/ok.jsp").getAbsolutePath().startsWith(baseDirectory));
+        } finally {
+            bfs.tempFileSystemBaseDirectory = null;
+        }
+    }
 }

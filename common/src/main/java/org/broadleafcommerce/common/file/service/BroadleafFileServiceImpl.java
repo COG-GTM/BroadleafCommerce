@@ -146,7 +146,7 @@ public class BroadleafFileServiceImpl implements BroadleafFileService {
             String systemResourcePath = FilenameUtils.separatorsToSystem(resourceName);
             String filePath = FilenameUtils.normalize(baseDirectory + File.separator + systemResourcePath);
             if (filePath == null || !Paths.get(filePath).toAbsolutePath().normalize()
-                    .startsWith(Paths.get(baseDirectory).toAbsolutePath().normalize())) {
+                    .startsWith(Paths.get(FilenameUtils.separatorsToSystem(baseDirectory)).toAbsolutePath().normalize())) {
                 throw new FileServiceException("Resource path resolves outside of the base directory: "
                         + StringUtil.sanitize(resourceName));
             }
