@@ -26,6 +26,7 @@ import org.broadleafcommerce.common.extension.ExtensionResultHolder;
 import org.broadleafcommerce.common.extension.ExtensionResultStatusType;
 import org.broadleafcommerce.common.presentation.RuleIdentifier;
 import org.broadleafcommerce.common.presentation.client.SupportedFieldType;
+import org.broadleafcommerce.common.rule.MvelRuleSandbox;
 import org.broadleafcommerce.common.rule.QuantityBasedRule;
 import org.broadleafcommerce.common.rule.SimpleRule;
 import org.broadleafcommerce.common.sandbox.SandBoxHelper;
@@ -821,7 +822,9 @@ public class RuleFieldPersistenceProvider extends FieldPersistenceProviderAdapte
                             quantityBasedRule.setQuantity(dto.getQuantity());
                             quantityBasedRule.setMatchRule(clearMvelString(translator, entityKey, fieldService, dto));
                             if (StringUtils.isEmpty(quantityBasedRule.getMatchRule())
-                                    && !StringUtils.isEmpty(dw.getRawMvel())) {
+                                    && !StringUtils.isEmpty(dw.getRawMvel())
+                                    && MvelRuleSandbox.findViolation(dw.getRawMvel(),
+                                    MvelRuleSandbox.DEFAULT_ALLOWED_TYPES, null) == null) {
                                 quantityBasedRule.setMatchRule(dw.getRawMvel());
                             }
                             PropertyUtils.setNestedProperty(quantityBasedRule, mappedBy, parent);

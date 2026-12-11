@@ -18,6 +18,7 @@
 package org.broadleafcommerce.common.rule;
 
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.broadleafcommerce.common.RequestDTO;
@@ -37,9 +38,10 @@ import java.math.BigDecimal;
 import java.text.ParseException;
 import java.util.Calendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.regex.Matcher;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,6 +66,7 @@ public class MvelHelper {
     private static final Map<String, Serializable> DEFAULT_EXPRESSION_CACHE = new EfficientLRUMap<String, Serializable>(5000);
     private static final Log LOG = LogFactory.getLog(MvelHelper.class);
     private static boolean TEST_MODE = false;
+    private static final Pattern LEGACY_UPPER_CASE_PATTERN = Pattern.compile("MVEL\\.eval\\(\\s*\"toUpperCase\\(\\)\"\\s*,\\s*");
 
     static {
         System.setProperty("mvel2.disable.jit", "true");
@@ -157,8 +160,11 @@ public class MvelHelper {
      * @param rule
      * @param ruleParameters
      * @param expressionCache
-     * @param additionalContextImports additional imports to give to the {@link ParserContext} besides "MVEL" ({@link MVEL} and
-     *                                 "MvelHelper" ({@link MvelHelper}) since they are automatically added
+     * @param additionalContextImports additional imports to give to the {@link ParserContext} besides "MvelHelper"
+     *                                 ({@link MvelHelper}) and "CollectionUtils" ({@link SelectizeCollectionUtils}) since
+     *                                 they are automatically added. Rules are validated by {@link MvelRuleSandbox}
+     *                                 before compilation and may only reference these imports and
+     *                                 {@link MvelRuleSandbox#DEFAULT_ALLOWED_TYPES}
      * @return
      */
     public static boolean evaluateRule(
@@ -179,16 +185,28 @@ public class MvelHelper {
             }
             if (exp == null) {
                 ParserContext context = new ParserContext();
-                context.addImport("MVEL", MVEL.class);
+                Set<String> allowedTypes = new HashSet<>(MvelRuleSandbox.DEFAULT_ALLOWED_TYPES);
                 context.addImport("MvelHelper", MvelHelper.class);
                 context.addImport("CollectionUtils", SelectizeCollectionUtils.class);
+                context.addImport("StringUtils", StringUtils.class);
                 if (MapUtils.isNotEmpty(additionalContextImports)) {
                     for (Entry<String, Class<?>> entry : additionalContextImports.entrySet()) {
                         context.addImport(entry.getKey(), entry.getValue());
+                        allowedTypes.add(entry.getKey());
                     }
                 }
 
                 String modifiedRule = modifyExpression(rule, ruleParameters, context);
+
+                String violation = MvelRuleSandbox.findViolation(modifiedRule, allowedTypes,
+                        ruleParameters == null ? null : ruleParameters.keySet());
+                if (violation != null) {
+                    if (!TEST_MODE) {
+                        LOG.warn("Refusing to evaluate the mvel expression (" + StringUtil.sanitize(rule) + "): "
+                                + StringUtil.sanitize(violation) + ". Returning false for the match expression");
+                    }
+                    return false;
+                }
 
                 synchronized (expressionCache) {
                     exp = MVEL.compileExpression(modifiedRule, context);
@@ -238,7 +256,7 @@ public class MvelHelper {
      * @see {@link #getRuleAttributeMaps()}
      */
     protected static String modifyExpression(String rule, Map<String, Object> ruleParameters, ParserContext context) {
-        String modifiedExpression = rule;
+        String modifiedExpression = LEGACY_UPPER_CASE_PATTERN.matcher(rule).replaceAll("MvelHelper.toUpperCase(");
         for (String attributeMap : getRuleAttributeMaps()) {
             modifiedExpression = modifiedExpression.replaceAll(
                     attributeMap + "\\(\\)\\[(.*?)\\](?!\\.\\?value)",
@@ -256,7 +274,6 @@ public class MvelHelper {
      */
     protected static String unescapeUnicode(String input) {
         if (input == null) return null;
-        input = Matcher.quoteReplacement(input);
         input = Pattern.compile("(?<=.intersection).*?(?=.size)").matcher(input).replaceAll(mr -> mr.group()
                 .replace("\\u0022", "&quot;")
                 .replace("<", "&lt;")

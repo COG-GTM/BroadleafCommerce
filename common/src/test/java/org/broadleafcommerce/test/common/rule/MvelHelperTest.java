@@ -98,6 +98,55 @@ public class MvelHelperTest extends TestCase {
     }
 
     /**
+     * Stored rules must not be able to reach arbitrary classes, reflection, object creation or the MVEL engine.
+     */
+    public void testRuleCannotEscapeSandbox() {
+        Locale testLocale = new LocaleImpl();
+        testLocale.setLocaleCode("US");
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("locale", testLocale);
+
+        String[] maliciousRules = new String[]{
+                "java.lang.System.getProperty(\"java.version\") != null",
+                "Runtime.getRuntime() != null",
+                "MVEL.eval(\"1 == 1\")",
+                "locale.getClass().getName() != null",
+                "locale.class.name != null",
+                "new java.util.ArrayList() != null",
+                "Thread.currentThread() != null",
+                "(locale.localeCode = \"FR\") != null",
+                "MvelHelper.evaluateRule(\"true\", null)"
+        };
+        MvelHelper.setTestMode(true);
+        try {
+            for (String rule : maliciousRules) {
+                assertFalse(rule, MvelHelper.evaluateRule(rule, parameters));
+            }
+        } finally {
+            MvelHelper.setTestMode(false);
+        }
+        assertEquals("US", testLocale.getLocaleCode());
+    }
+
+    /**
+     * Rule builder output, including legacy case-insensitive rules, still evaluates under the sandbox.
+     */
+    public void testRuleBuilderExpressionsStillEvaluate() {
+        Locale testLocale = new LocaleImpl();
+        testLocale.setLocaleCode("us");
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("locale", testLocale);
+
+        assertTrue(MvelHelper.evaluateRule("MvelHelper.toUpperCase(?locale.?localeCode)==MvelHelper.toUpperCase(\"US\")",
+                parameters));
+        assertTrue(MvelHelper.evaluateRule("MVEL.eval(\"toUpperCase()\", locale.localeCode) == \"US\"", parameters));
+        assertTrue(MvelHelper.evaluateRule("org.apache.commons.lang3.StringUtils.contains(?locale.?localeCode,\"u\")",
+                parameters));
+        assertTrue(MvelHelper.evaluateRule("CollectionUtils.intersection(?locale.?localeCode,[\"us\", \"fr\"]).size()>0",
+                parameters));
+    }
+
+    /**
      * Tests MVEL syntax for accessing request property map values.   
      */
     @SuppressWarnings({ "rawtypes", "unchecked" })

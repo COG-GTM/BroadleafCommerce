@@ -19,6 +19,7 @@ package org.broadleafcommerce.admin.persistence.validation;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.BooleanUtils;
+import org.broadleafcommerce.common.presentation.RuleIdentifier;
 import org.broadleafcommerce.core.offer.service.type.OfferType;
 import org.broadleafcommerce.openadmin.dto.BasicFieldMetadata;
 import org.broadleafcommerce.openadmin.dto.Entity;
@@ -31,17 +32,24 @@ import org.broadleafcommerce.openadmin.web.rulebuilder.dto.DataWrapper;
 import org.springframework.stereotype.Component;
 
 import java.io.Serializable;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.annotation.Resource;
 
 /**
- * Checks to make sure that the TargetItemCriteria is not empty if required
+ * Checks to make sure that the TargetItemCriteria is not empty if required and that it stays within the rule builder
+ * grammar
  *
  * @author Jaci Eckert
  */
 @Component("blOfferTargetCriteriaItemValidator")
 public class OfferTargetItemCriteriaValidator extends ValidationConfigurationBasedPropertyValidator {
+
+    /**
+     * Type names offer rules may reference, matching the imports added by AbstractBaseProcessor#executeExpression
+     */
+    public static final List<String> OFFER_RULE_TYPES = List.of("OfferType", "FulfillmentType");
 
     @Resource(name = "blRuleFieldExtractionUtility")
     protected RuleFieldExtractionUtility ruleFieldExtractionUtility;
@@ -56,22 +64,32 @@ public class OfferTargetItemCriteriaValidator extends ValidationConfigurationBas
             String propertyName,
             String value
     ) {
+        DataWrapper dw = ruleFieldExtractionUtility.convertJsonToDataWrapper(getCriteriaJson(entity));
+        if (!ruleFieldExtractionUtility.isRuleWithinRuleBuilderGrammar(dw,
+                RuleIdentifier.ENTITY_KEY_MAP.get(RuleIdentifier.ORDERITEM), RuleIdentifier.ORDERITEM, OFFER_RULE_TYPES)) {
+            return new PropertyValidationResult(false, "Invalid Rule");
+        }
+
         Property offerTypeProperty = entity.findProperty("type");
         Property useListForDiscountsProperty = entity.findProperty("useListForDiscounts");
         if (OfferType.ORDER_ITEM.getType().equals(offerTypeProperty.getValue())
                 && BooleanUtils.isNotTrue(Boolean.parseBoolean(useListForDiscountsProperty.getValue()))) {
-            String targetItemCriteriaJson = entity.findProperty("targetItemCriteria").getUnHtmlEncodedValue();
-            if (targetItemCriteriaJson == null) {
-                targetItemCriteriaJson = entity.findProperty("targetItemCriteriaJson").getUnHtmlEncodedValue();
-            }
-            DataWrapper dw = ruleFieldExtractionUtility.convertJsonToDataWrapper(targetItemCriteriaJson);
-
-            if (CollectionUtils.isEmpty(dw.getData()) && dw.getRawMvel() == null) {
+            if (dw == null || (CollectionUtils.isEmpty(dw.getData()) && dw.getRawMvel() == null)) {
                 return new PropertyValidationResult(false, "requiredValidationFailure");
             }
         }
 
         return new PropertyValidationResult(true);
+    }
+
+    protected String getCriteriaJson(Entity entity) {
+        Property criteria = entity.findProperty("targetItemCriteria");
+        String json = criteria == null ? null : criteria.getUnHtmlEncodedValue();
+        if (json == null) {
+            Property criteriaJson = entity.findProperty("targetItemCriteriaJson");
+            json = criteriaJson == null ? null : criteriaJson.getUnHtmlEncodedValue();
+        }
+        return json;
     }
 
 }
