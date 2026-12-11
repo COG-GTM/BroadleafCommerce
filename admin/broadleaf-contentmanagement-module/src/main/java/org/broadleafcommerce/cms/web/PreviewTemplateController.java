@@ -52,7 +52,7 @@ public class PreviewTemplateController {
             if (templatePath.isEmpty()) {
                 continue;
             }
-            if (!SAFE_TEMPLATE_PATH.matcher(templatePath).matches()) {
+            if (!SAFE_TEMPLATE_PATH.matcher(templatePath).matches() || templatePath.contains("__")) {
                 throw new IllegalArgumentException("Invalid preview template path: " + entry.trim());
             }
             viewNames.put(templatePath, TEMPLATE_PATH_PREFIX + templatePath);

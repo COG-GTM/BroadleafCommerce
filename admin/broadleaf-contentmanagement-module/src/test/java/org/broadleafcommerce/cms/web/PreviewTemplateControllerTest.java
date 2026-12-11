@@ -79,5 +79,7 @@ public class PreviewTemplateControllerTest {
     public void testUnsafeAllowListEntryIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> controllerAllowing("content/page::__${7*7}__"));
         assertThrows(IllegalArgumentException.class, () -> controllerAllowing("../admin/secret"));
+        // "__" is Thymeleaf's preprocessing marker and is rewritten to "." by JSCompatibilityRequestWrapper
+        assertThrows(IllegalArgumentException.class, () -> controllerAllowing("content/my__page"));
     }
 }
