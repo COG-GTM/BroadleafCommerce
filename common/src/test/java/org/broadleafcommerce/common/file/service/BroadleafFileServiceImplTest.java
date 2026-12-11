@@ -168,4 +168,20 @@ public class BroadleafFileServiceImplTest extends TestCase {
         String baseDirectory = new File(bfs.getBaseDirectory(true)).getAbsolutePath();
         assertTrue(bfs.getLocalResource("/product/1/ok.jsp").getAbsolutePath().startsWith(baseDirectory));
     }
+    public void testGetLocalResourceAllowsRelativeBaseDirectory() throws Exception {
+        bfs.tempFileSystemBaseDirectory = ".";
+        try {
+            File expected = new File("product" + File.separator + "1" + File.separator + "ok.jsp");
+            assertEquals(expected.getAbsoluteFile().toPath().normalize(),
+                    bfs.getLocalResource("/product/1/ok.jsp").getAbsoluteFile().toPath().normalize());
+            try {
+                bfs.getSharedLocalResource("../escaped.jsp");
+                fail("Expected a FileServiceException for a resource outside the base directory");
+            } catch (FileServiceException e) {
+                // expected
+            }
+        } finally {
+            bfs.tempFileSystemBaseDirectory = null;
+        }
+    }
 }
