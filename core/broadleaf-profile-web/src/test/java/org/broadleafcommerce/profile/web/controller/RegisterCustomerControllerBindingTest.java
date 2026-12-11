@@ -20,9 +20,12 @@ package org.broadleafcommerce.profile.web.controller;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import org.broadleafcommerce.profile.core.domain.ChallengeQuestion;
+import org.broadleafcommerce.profile.core.domain.ChallengeQuestionImpl;
 import org.broadleafcommerce.profile.core.domain.Customer;
 import org.broadleafcommerce.profile.core.domain.CustomerImpl;
 import org.broadleafcommerce.profile.core.service.ChallengeQuestionService;
@@ -39,6 +42,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 public class RegisterCustomerControllerBindingTest {
 
     private Capture<Customer> registeredCustomer;
+    private ChallengeQuestion challengeQuestion;
     private MockMvc mockMvc;
 
     @Before
@@ -55,6 +59,10 @@ public class RegisterCustomerControllerBindingTest {
         controller.customerService = customerService;
         controller.registerCustomerValidator = EasyMock.niceMock(RegisterCustomerValidator.class);
         controller.challengeQuestionService = EasyMock.niceMock(ChallengeQuestionService.class);
+        challengeQuestion = new ChallengeQuestionImpl();
+        challengeQuestion.setId(7L);
+        EasyMock.expect(controller.challengeQuestionService.readChallengeQuestionById(7L))
+                .andReturn(challengeQuestion).anyTimes();
         controller.loginService = EasyMock.niceMock(LoginService.class);
         EasyMock.replay(customerService, controller.registerCustomerValidator,
                 controller.challengeQuestionService, controller.loginService);
@@ -73,6 +81,8 @@ public class RegisterCustomerControllerBindingTest {
                 .param("customer.emailAddress", "jane@example.com")
                 .param("customer.firstName", "Jane")
                 .param("customer.lastName", "Doe")
+                .param("customer.challengeQuestion", "7")
+                .param("customer.unencodedChallengeAnswer", "blue")
                 .param("password", "Passw0rd")
                 .param("passwordConfirm", "Passw0rd"));
 
@@ -86,6 +96,8 @@ public class RegisterCustomerControllerBindingTest {
         assertEquals("jane@example.com", customer.getEmailAddress());
         assertEquals("Jane", customer.getFirstName());
         assertEquals("Doe", customer.getLastName());
+        assertSame(challengeQuestion, customer.getChallengeQuestion());
+        assertEquals("blue", customer.getUnencodedChallengeAnswer());
     }
 
 }
