@@ -29,6 +29,7 @@ import org.broadleafcommerce.common.file.FileServiceException;
 import org.broadleafcommerce.common.file.domain.FileWorkArea;
 import org.broadleafcommerce.common.file.service.type.FileApplicationType;
 import org.broadleafcommerce.common.sitemap.service.SiteMapGenerator;
+import org.broadleafcommerce.common.util.StringUtil;
 import org.broadleafcommerce.common.web.BroadleafRequestContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -38,6 +39,7 @@ import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileFilter;
 import java.io.InputStream;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -143,6 +145,10 @@ public class BroadleafFileServiceImpl implements BroadleafFileService {
             // convert the separators to the system this is currently run on
             String systemResourcePath = FilenameUtils.separatorsToSystem(resourceName);
             String filePath = FilenameUtils.normalize(baseDirectory + File.separator + systemResourcePath);
+            if (filePath == null || !Paths.get(filePath).normalize().startsWith(Paths.get(baseDirectory).normalize())) {
+                throw new FileServiceException("Resource path resolves outside of the base directory: "
+                        + StringUtil.sanitize(resourceName));
+            }
             return new File(filePath);
         } else {
             String baseDirectory = getBaseDirectory(true);

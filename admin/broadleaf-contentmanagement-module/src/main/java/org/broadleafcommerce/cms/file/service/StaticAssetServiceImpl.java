@@ -228,7 +228,7 @@ public class StaticAssetServiceImpl implements StaticAssetService {
         try {
             validateFileExtension(file);
             staticAssetStorageService.validateFileSize(file);
-            String fileName = normalizeFileExtension(file);
+            String fileName = stripPathFromFileName(normalizeFileExtension(file));
             boolean b = validateFileName(fileName);
             if (b) {
                 fileName = fileName.replaceAll(
@@ -239,6 +239,34 @@ public class StaticAssetServiceImpl implements StaticAssetService {
             return createStaticAsset(file.getInputStream(), fileName, file.getSize(), properties);
         } catch (IOException e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * The uploaded file name comes from the client's multipart Content-Disposition header and may carry
+     * directory segments (e.g. "../../webapps/ROOT/shell.jsp"). Only the final name component is kept.
+     */
+    protected String stripPathFromFileName(String fileName) {
+        String name = FilenameUtils.getName(fileName);
+        if (StringUtils.isBlank(name) || ".".equals(name) || "..".equals(name)) {
+            throw new IllegalArgumentException("Invalid upload file name: " + StringUtil.sanitize(fileName));
+        }
+        return name;
+    }
+
+    /**
+     * Rejects asset URLs that could resolve outside of the asset storage directory once they are
+     * mapped to a file system path.
+     */
+    protected void validateAssetUrl(String fullUrl) {
+        if (fullUrl.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Static asset URL must not contain null characters");
+        }
+        for (String segment : fullUrl.split("[/\\\\]")) {
+            if ("..".equals(segment)) {
+                throw new IllegalArgumentException(
+                        "Static asset URL must not contain '..' path segments: " + StringUtil.sanitize(fullUrl));
+            }
         }
     }
 
@@ -267,6 +295,7 @@ public class StaticAssetServiceImpl implements StaticAssetService {
         urlBuilder.append(fullUrl);
         ExtensionResultStatusType resultStatusType = staticAssetExtensionManager.getProxy().modifyDuplicateAssetURL(urlBuilder);
         fullUrl = urlBuilder.toString();
+        validateAssetUrl(fullUrl);
         StaticAsset newAsset = staticAssetDao.readStaticAssetByFullUrl(fullUrl);
         // If no ExtensionManager modified the URL to handle duplicates, then go ahead and run default
         // logic for handling duplicate files.

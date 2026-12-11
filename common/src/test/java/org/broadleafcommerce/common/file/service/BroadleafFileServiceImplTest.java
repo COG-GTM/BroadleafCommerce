@@ -17,6 +17,7 @@
  */
 package org.broadleafcommerce.common.file.service;
 
+import org.broadleafcommerce.common.file.FileServiceException;
 import org.broadleafcommerce.common.file.domain.FileWorkArea;
 
 import java.io.File;
@@ -148,5 +149,23 @@ public class BroadleafFileServiceImplTest extends TestCase {
 
         resource = bfs.getResource("test5.txt");
         assertFalse(resource.exists());
+    }
+
+    public void testGetLocalResourceRejectsPathOutsideBaseDirectory() throws Exception {
+        try {
+            bfs.getLocalResource("../escaped.jsp");
+            fail("Expected a FileServiceException for a resource outside the base directory");
+        } catch (FileServiceException e) {
+            // expected
+        }
+        try {
+            bfs.getSharedLocalResource("/product/1/../../../escaped.jsp");
+            fail("Expected a FileServiceException for a resource outside the base directory");
+        } catch (FileServiceException e) {
+            // expected
+        }
+
+        String baseDirectory = new File(bfs.getBaseDirectory(true)).getAbsolutePath();
+        assertTrue(bfs.getLocalResource("/product/1/ok.jsp").getAbsolutePath().startsWith(baseDirectory));
     }
 }
