@@ -909,13 +909,7 @@ public class RuleFieldPersistenceProvider extends FieldPersistenceProviderAdapte
             String entityKey,
             String fieldService,
             DataDTO dto) throws MVELTranslationException {
-        String mvelString = ruleFieldExtractionUtility.convertDTOToMvelString(
-                translator, entityKey, dto, fieldService
-        );
-        if (mvelString != null) {
-            mvelString = mvelString.replace("\\\"", "\"");
-        }
-        return mvelString;
+        return ruleFieldExtractionUtility.convertDTOToMvelString(translator, entityKey, dto, fieldService);
     }
 
     protected void updateSimpleRule(
