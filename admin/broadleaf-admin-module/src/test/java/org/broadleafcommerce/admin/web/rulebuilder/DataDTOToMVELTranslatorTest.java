@@ -30,6 +30,7 @@ import org.broadleafcommerce.openadmin.web.rulebuilder.DataDTOToMVELTranslator;
 import org.broadleafcommerce.openadmin.web.rulebuilder.MVELTranslationException;
 import org.broadleafcommerce.openadmin.web.rulebuilder.dto.DataDTO;
 import org.broadleafcommerce.openadmin.web.rulebuilder.dto.ExpressionDTO;
+import org.broadleafcommerce.openadmin.web.rulebuilder.statement.PhraseTranslator;
 import org.broadleafcommerce.openadmin.web.rulebuilder.dto.FieldData;
 
 import java.util.Collections;
@@ -346,6 +347,16 @@ public class DataDTOToMVELTranslatorTest extends TestCase {
         assertEquals("?discreteOrderItem.?category.?name==\"a\\\\\\\")||java.lang.Runtime.getRuntime()!=null||(\\\\\\\"\"",
                 translated);
         assertOperandIsLiteral(translated, "a\\\")||java.lang.Runtime.getRuntime()!=null||(\\\"");
+    }
+
+    /**
+     * Reopening a rule in the rule builder must give back the original STRING operand so saving it again is stable.
+     */
+    public void testEscapedStringOperandRoundTrips() throws MVELTranslationException {
+        String operand = "a\\b\"c";
+        String translated = translateEquals(operand);
+        assertEquals(operand, new PhraseTranslator().createExpression(translated).getValue());
+        assertEquals(translated, translateEquals(new PhraseTranslator().createExpression(translated).getValue()));
     }
 
     /**
