@@ -18,6 +18,7 @@
 package org.broadleafcommerce.admin.persistence.validation;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.broadleafcommerce.common.presentation.RuleIdentifier;
 import org.broadleafcommerce.openadmin.dto.BasicFieldMetadata;
 import org.broadleafcommerce.openadmin.dto.Entity;
 import org.broadleafcommerce.openadmin.dto.FieldMetadata;
@@ -51,21 +52,32 @@ public class OfferQualifyingCriteriaValidator extends ValidationConfigurationBas
             String propertyName,
             String value
     ) {
+        DataWrapper dw = ruleFieldExtractionUtility.convertJsonToDataWrapper(getCriteriaJson(entity));
+        if (!ruleFieldExtractionUtility.isRuleWithinRuleBuilderGrammar(dw,
+                RuleIdentifier.ENTITY_KEY_MAP.get(RuleIdentifier.ORDERITEM), RuleIdentifier.ORDERITEM,
+                OfferTargetItemCriteriaValidator.OFFER_RULE_TYPES)) {
+            return new PropertyValidationResult(false, "Invalid Rule");
+        }
+
         Property offerTemplateProperty = entity.findProperty("embeddableAdvancedOffer.offerTemplate");
         if (offerTemplateProperty != null &&
                 offerTemplateProperty.getValue().equals(BOGO_TEMPLATE)) {
-            String qualifyingItemCriteriaJson = entity.findProperty("qualifyingItemCriteria").getUnHtmlEncodedValue();
-            if (qualifyingItemCriteriaJson == null) {
-                qualifyingItemCriteriaJson = entity.findProperty("qualifyingItemCriteriaJson").getUnHtmlEncodedValue();
-            }
-            DataWrapper dw = ruleFieldExtractionUtility.convertJsonToDataWrapper(qualifyingItemCriteriaJson);
-
             if (dw == null || (CollectionUtils.isEmpty(dw.getData()) && dw.getRawMvel() == null)) {
                 return new PropertyValidationResult(false, "requiredValidationFailure");
             }
         }
 
         return new PropertyValidationResult(true);
+    }
+
+    protected String getCriteriaJson(Entity entity) {
+        Property criteria = entity.findProperty("qualifyingItemCriteria");
+        String json = criteria == null ? null : criteria.getUnHtmlEncodedValue();
+        if (json == null) {
+            Property criteriaJson = entity.findProperty("qualifyingItemCriteriaJson");
+            json = criteriaJson == null ? null : criteriaJson.getUnHtmlEncodedValue();
+        }
+        return json;
     }
 
 }

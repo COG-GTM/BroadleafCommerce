@@ -28,6 +28,7 @@ import org.broadleafcommerce.common.RequestDTOImpl;
 import org.broadleafcommerce.common.locale.domain.Locale;
 import org.broadleafcommerce.common.locale.domain.LocaleImpl;
 import org.broadleafcommerce.common.rule.MvelHelper;
+import org.broadleafcommerce.common.rule.MvelRuleSandbox;
 import org.broadleafcommerce.common.web.BroadleafRequestContext;
 
 import java.io.ByteArrayOutputStream;
@@ -63,8 +64,10 @@ public class MvelHelperTest extends TestCase {
     public void testRuleWithParseErrors() {
         MvelHelper.setTestMode(true);
         boolean result = MvelHelper.evaluateRule("BadFunction(xyz)", null);
+        boolean unbalanced = MvelHelper.evaluateRule("((1 == 1)", null, new HashMap<>());
         MvelHelper.setTestMode(false);
         assertFalse(result);
+        assertFalse(unbalanced);
     }
 
     /**
@@ -95,6 +98,87 @@ public class MvelHelperTest extends TestCase {
 
         boolean result = MvelHelper.evaluateRule("locale.localeCode == 'US'", parameters);
         assertFalse(result);
+    }
+
+    /**
+     * Stored rules must not be able to reach arbitrary classes, reflection, object creation or the MVEL engine.
+     */
+    public void testRuleCannotEscapeSandbox() {
+        Locale testLocale = new LocaleImpl();
+        testLocale.setLocaleCode("US");
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("locale", testLocale);
+
+        String[] maliciousRules = new String[]{
+                "java.lang.System.getProperty(\"java.version\") != null",
+                "Runtime.getRuntime() != null",
+                "MVEL.eval(\"1 == 1\")",
+                "locale.getClass().getName() != null",
+                "locale.class.name != null",
+                "new java.util.ArrayList() != null",
+                "Thread.currentThread() != null",
+                "(locale.localeCode = \"FR\") != null",
+                "MvelHelper.evaluateRule(\"true\", null)",
+                "locale.removeAllTranslations() == null",
+                "locale.addTranslation(\"x\") == null",
+                "locale.clearCache() == null",
+                "StringUtils.repeat(\"x\", 1000000000).isEmpty()",
+                "StringUtils.leftPad(\"x\", 1000000000).isEmpty()",
+                "\"x\".repeat(1000000000).isEmpty()"
+        };
+        MvelHelper.setTestMode(true);
+        try {
+            for (String rule : maliciousRules) {
+                assertFalse(rule, MvelHelper.evaluateRule(rule, parameters));
+            }
+        } finally {
+            MvelHelper.setTestMode(false);
+        }
+        assertEquals("US", testLocale.getLocaleCode());
+    }
+
+    /**
+     * Rule builder output, including legacy case-insensitive rules, still evaluates under the sandbox.
+     */
+    public void testRuleBuilderExpressionsStillEvaluate() {
+        Locale testLocale = new LocaleImpl();
+        testLocale.setLocaleCode("us");
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("locale", testLocale);
+
+        assertTrue(MvelHelper.evaluateRule("MvelHelper.toUpperCase(?locale.?localeCode)==MvelHelper.toUpperCase(\"US\")",
+                parameters));
+        assertTrue(MvelHelper.evaluateRule("MVEL.eval(\"toUpperCase()\", locale.localeCode) == \"US\"", parameters));
+        assertTrue(MvelHelper.evaluateRule("org.apache.commons.lang3.StringUtils.contains(?locale.?localeCode,\"u\")",
+                parameters));
+        assertTrue(MvelHelper.evaluateRule("CollectionUtils.intersection(?locale.?localeCode,[\"us\", \"fr\"]).size()>0",
+                parameters));
+        assertTrue(MvelHelper.evaluateRule("java.text.DateFormat.getDateTimeInstance(3,3) != null", parameters));
+    }
+
+    /**
+     * Save-time validation must accept the legacy upper case helper that evaluation rewrites.
+     */
+    public void testSandboxAcceptsLegacyUpperCaseHelper() {
+        assertNull(MvelRuleSandbox.findViolation("MVEL.eval(\"toUpperCase()\",discreteOrderItem.?sku.?name)==\"ABC\"",
+                MvelRuleSandbox.DEFAULT_ALLOWED_TYPES, null));
+        assertNotNull(MvelRuleSandbox.findViolation("MVEL.eval(\"1==1\")", MvelRuleSandbox.DEFAULT_ALLOWED_TYPES, null));
+    }
+
+    /**
+     * Collection operands containing "$", "\\" or escaped quotes must stay literal values.
+     */
+    public void testCollectionOperandSpecialCharactersStayLiteral() {
+        Locale testLocale = new LocaleImpl();
+        testLocale.setLocaleCode("u$s");
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("locale", testLocale);
+        assertTrue(MvelHelper.evaluateRule(
+                "CollectionUtils.intersection(?locale.?localeCode,[\"u$s\", \"a\\\"b\"]).size()>0", parameters));
+
+        testLocale.setLocaleCode("a\"b");
+        assertTrue(MvelHelper.evaluateRule(
+                "CollectionUtils.intersection(?locale.?localeCode,[\"u$s\", \"a\\\"b\"]).size()>0", parameters));
     }
 
     /**

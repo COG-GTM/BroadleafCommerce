@@ -18,6 +18,7 @@
 package org.broadleafcommerce.common.rule;
 
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.broadleafcommerce.common.RequestDTO;
@@ -34,11 +35,14 @@ import org.mvel2.ParserContext;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.text.DateFormat;
 import java.text.ParseException;
 import java.util.Calendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -157,8 +161,11 @@ public class MvelHelper {
      * @param rule
      * @param ruleParameters
      * @param expressionCache
-     * @param additionalContextImports additional imports to give to the {@link ParserContext} besides "MVEL" ({@link MVEL} and
-     *                                 "MvelHelper" ({@link MvelHelper}) since they are automatically added
+     * @param additionalContextImports additional imports to give to the {@link ParserContext} besides "MvelHelper"
+     *                                 ({@link MvelHelper}) and "CollectionUtils" ({@link SelectizeCollectionUtils}) since
+     *                                 they are automatically added. Rules are validated by {@link MvelRuleSandbox}
+     *                                 before compilation and may only reference these imports and
+     *                                 {@link MvelRuleSandbox#DEFAULT_ALLOWED_TYPES}
      * @return
      */
     public static boolean evaluateRule(
@@ -179,19 +186,40 @@ public class MvelHelper {
             }
             if (exp == null) {
                 ParserContext context = new ParserContext();
-                context.addImport("MVEL", MVEL.class);
+                Set<String> allowedTypes = new HashSet<>(MvelRuleSandbox.DEFAULT_ALLOWED_TYPES);
                 context.addImport("MvelHelper", MvelHelper.class);
                 context.addImport("CollectionUtils", SelectizeCollectionUtils.class);
+                context.addImport("StringUtils", StringUtils.class);
+                context.addImport("DateFormat", DateFormat.class);
                 if (MapUtils.isNotEmpty(additionalContextImports)) {
                     for (Entry<String, Class<?>> entry : additionalContextImports.entrySet()) {
                         context.addImport(entry.getKey(), entry.getValue());
+                        allowedTypes.add(entry.getKey());
                     }
                 }
 
                 String modifiedRule = modifyExpression(rule, ruleParameters, context);
 
-                synchronized (expressionCache) {
+                String violation = MvelRuleSandbox.findViolation(modifiedRule, allowedTypes,
+                        ruleParameters == null ? null : ruleParameters.keySet());
+                if (violation != null) {
+                    if (!TEST_MODE) {
+                        LOG.warn("Refusing to evaluate the mvel expression (" + StringUtil.sanitize(rule) + "): "
+                                + StringUtil.sanitize(violation) + ". Returning false for the match expression");
+                    }
+                    return false;
+                }
+
+                try {
                     exp = MVEL.compileExpression(modifiedRule, context);
+                } catch (RuntimeException e) {
+                    if (!TEST_MODE && LOG.isInfoEnabled()) {
+                        LOG.info("Unable to compile the mvel expression (" + StringUtil.sanitize(rule)
+                                + "). Returning false for the match expression", e);
+                    }
+                    return false;
+                }
+                synchronized (expressionCache) {
                     expressionCache.put(rule, exp);
                 }
             }
@@ -238,7 +266,7 @@ public class MvelHelper {
      * @see {@link #getRuleAttributeMaps()}
      */
     protected static String modifyExpression(String rule, Map<String, Object> ruleParameters, ParserContext context) {
-        String modifiedExpression = rule;
+        String modifiedExpression = MvelRuleSandbox.LEGACY_UPPER_CASE.matcher(rule).replaceAll("MvelHelper.toUpperCase(");
         for (String attributeMap : getRuleAttributeMaps()) {
             modifiedExpression = modifiedExpression.replaceAll(
                     attributeMap + "\\(\\)\\[(.*?)\\](?!\\.\\?value)",
@@ -256,14 +284,14 @@ public class MvelHelper {
      */
     protected static String unescapeUnicode(String input) {
         if (input == null) return null;
-        input = Matcher.quoteReplacement(input);
-        input = Pattern.compile("(?<=.intersection).*?(?=.size)").matcher(input).replaceAll(mr -> mr.group()
-                .replace("\\u0022", "&quot;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\\u0027", "'")
-                .replace("\\u005C", "\\")
-        );
+        input = Pattern.compile("(?<=.intersection).*?(?=.size)").matcher(input).replaceAll(mr -> Matcher.quoteReplacement(
+                mr.group()
+                        .replace("\\u0022", "&quot;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                        .replace("\\u0027", "'")
+                        .replace("\\u005C", "\\")
+        ));
         return input;
     }
 

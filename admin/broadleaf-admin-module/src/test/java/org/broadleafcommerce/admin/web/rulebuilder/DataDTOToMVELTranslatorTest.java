@@ -24,12 +24,18 @@ import org.broadleafcommerce.admin.web.rulebuilder.service.OrderItemFieldService
 import org.broadleafcommerce.common.presentation.RuleOperatorType;
 import org.broadleafcommerce.common.presentation.RuleOptionType;
 import org.broadleafcommerce.common.presentation.client.SupportedFieldType;
+import org.broadleafcommerce.common.rule.MvelHelper;
 import org.broadleafcommerce.openadmin.web.rulebuilder.BLCOperator;
 import org.broadleafcommerce.openadmin.web.rulebuilder.DataDTOToMVELTranslator;
 import org.broadleafcommerce.openadmin.web.rulebuilder.MVELTranslationException;
 import org.broadleafcommerce.openadmin.web.rulebuilder.dto.DataDTO;
 import org.broadleafcommerce.openadmin.web.rulebuilder.dto.ExpressionDTO;
+import org.broadleafcommerce.openadmin.web.rulebuilder.statement.PhraseTranslator;
 import org.broadleafcommerce.openadmin.web.rulebuilder.dto.FieldData;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import junit.framework.TestCase;
 
@@ -319,6 +325,70 @@ public class DataDTOToMVELTranslatorTest extends TestCase {
         
         assert(d1Mvel.equals(d1Translated));
 
+    }
+
+    /**
+     * A STRING operand containing a double quote must stay inside the generated string literal.
+     */
+    public void testStringOperandQuoteIsEscaped() throws MVELTranslationException {
+        String operand = "x\")||java.lang.Runtime.getRuntime()!=null||(\"";
+        String translated = translateEquals(operand);
+        assertEquals("?discreteOrderItem.?category.?name==\"x\\\")||java.lang.Runtime.getRuntime()!=null||(\\\"\"",
+                translated);
+        assertOperandIsLiteral(translated, operand);
+    }
+
+    /**
+     * A backslash in a STRING operand must not be able to cancel the escaping of a following double quote.
+     */
+    public void testStringOperandBackslashIsEscaped() throws MVELTranslationException {
+        String operand = "\"a\\\")||java.lang.Runtime.getRuntime()!=null||(\\\"\"";
+        String translated = translateEquals(operand);
+        assertEquals("?discreteOrderItem.?category.?name==\"a\\\\\\\")||java.lang.Runtime.getRuntime()!=null||(\\\\\\\"\"",
+                translated);
+        assertOperandIsLiteral(translated, "a\\\")||java.lang.Runtime.getRuntime()!=null||(\\\"");
+    }
+
+    /**
+     * Reopening a rule in the rule builder must give back the original STRING operand so saving it again is stable.
+     */
+    public void testEscapedStringOperandRoundTrips() throws MVELTranslationException {
+        String operand = "a\\b\"c";
+        String translated = translateEquals(operand);
+        assertEquals(operand, new PhraseTranslator().createExpression(translated).getValue());
+        assertEquals(translated, translateEquals(new PhraseTranslator().createExpression(translated).getValue()));
+    }
+
+    /**
+     * Field comparison operands are emitted without quotes, so they must be plain field names.
+     */
+    public void testFieldComparisonOperandMustBeFieldName() {
+        DataDTOToMVELTranslator translator = new DataDTOToMVELTranslator();
+        ExpressionDTO expressionDTO = new ExpressionDTO();
+        expressionDTO.setId("category.name");
+        expressionDTO.setOperator(BLCOperator.EQUALS_FIELD.name());
+        expressionDTO.setValue("name||java.lang.Runtime.getRuntime()!=null");
+        try {
+            translator.createMVEL("discreteOrderItem", expressionDTO, orderItemFieldService);
+            fail("Expected an MVELTranslationException");
+        } catch (MVELTranslationException e) {
+            assertEquals(MVELTranslationException.INCOMPATIBLE_RULE, e.getCode());
+        }
+    }
+
+    protected String translateEquals(String operand) throws MVELTranslationException {
+        DataDTOToMVELTranslator translator = new DataDTOToMVELTranslator();
+        ExpressionDTO expressionDTO = new ExpressionDTO();
+        expressionDTO.setId("category.name");
+        expressionDTO.setOperator(BLCOperator.EQUALS.name());
+        expressionDTO.setValue(operand);
+        return translator.createMVEL("discreteOrderItem", expressionDTO, orderItemFieldService);
+    }
+
+    protected void assertOperandIsLiteral(String translated, String literal) {
+        Map<String, Object> vars = new HashMap<>();
+        vars.put("discreteOrderItem", Collections.singletonMap("category", Collections.singletonMap("name", literal)));
+        assertTrue(MvelHelper.evaluateRule(translated, vars));
     }
 
 }

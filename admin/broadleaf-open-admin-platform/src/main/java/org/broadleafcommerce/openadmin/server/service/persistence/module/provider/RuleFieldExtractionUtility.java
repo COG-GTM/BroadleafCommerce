@@ -17,6 +17,8 @@
  */
 package org.broadleafcommerce.openadmin.server.service.persistence.module.provider;
 
+import org.apache.commons.lang3.StringUtils;
+import org.broadleafcommerce.common.rule.MvelRuleSandbox;
 import org.broadleafcommerce.openadmin.dto.Entity;
 import org.broadleafcommerce.openadmin.dto.Property;
 import org.broadleafcommerce.openadmin.server.service.persistence.validation.RuleFieldValidator;
@@ -35,8 +37,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.annotation.Resource;
 
@@ -112,6 +117,50 @@ public class RuleFieldExtractionUtility {
             String fieldService
     ) throws MVELTranslationException {
         return translator.createMVEL(entityKey, dto, ruleBuilderFieldServiceFactory.createInstance(fieldService));
+    }
+
+    /**
+     * Checks that a rule builder submission can only produce expressions inside the rule builder grammar: every
+     * {@link DataDTO} must translate through {@link DataDTOToMVELTranslator} and the resulting MVEL, as well as any
+     * raw MVEL carried by the {@link DataWrapper}, must pass {@link MvelRuleSandbox}.
+     *
+     * @param dw                     the deserialized rule builder submission
+     * @param entityKey              the MVEL variable the rule is evaluated against
+     * @param fieldService           the rule builder field service used to translate the {@link DataDTO}s
+     * @param additionalAllowedTypes type names the rule may reference besides {@link MvelRuleSandbox#DEFAULT_ALLOWED_TYPES}
+     * @return true if the submission is safe to persist
+     */
+    public boolean isRuleWithinRuleBuilderGrammar(
+            DataWrapper dw,
+            String entityKey,
+            String fieldService,
+            Collection<String> additionalAllowedTypes
+    ) {
+        if (dw == null) {
+            return true;
+        }
+        Set<String> allowedTypes = new HashSet<>(MvelRuleSandbox.DEFAULT_ALLOWED_TYPES);
+        if (additionalAllowedTypes != null) {
+            allowedTypes.addAll(additionalAllowedTypes);
+        }
+        if (StringUtils.isNotEmpty(dw.getRawMvel())
+                && MvelRuleSandbox.findViolation(dw.getRawMvel(), allowedTypes, null) != null) {
+            return false;
+        }
+        if (dw.getData() != null) {
+            DataDTOToMVELTranslator translator = new DataDTOToMVELTranslator();
+            for (DataDTO dto : dw.getData()) {
+                try {
+                    String mvel = convertDTOToMvelString(translator, entityKey, dto, fieldService);
+                    if (MvelRuleSandbox.findViolation(mvel, allowedTypes, null) != null) {
+                        return false;
+                    }
+                } catch (MVELTranslationException e) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**

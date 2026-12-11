@@ -29,6 +29,7 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Utility class to convert a DataDTO/ExpressionDTO into an MVEL string
@@ -57,6 +58,10 @@ public class DataDTOToMVELTranslator {
     public static final String OLD_CONTAINS_OPERATOR = ".contains";
     public static final String OLD_STARTS_WITH_OPERATOR = ".startsWith";
     public static final String OLD_ENDS_WITH_OPERATOR = ".endsWith";
+
+    protected static final Pattern FIELD_PATH_PATTERN =
+            Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(\\(\\))?(\\.[A-Za-z_$][A-Za-z0-9_$]*(\\(\\))?)*$");
+    protected static final Pattern UNQUOTED_LITERAL_PATTERN = Pattern.compile("^(null|true|false|-?[0-9]+(\\.[0-9]+)?)$");
 
 
     public String createMVEL(String entityKey, DataDTO dataDTO, RuleBuilderFieldService fieldService)
@@ -372,15 +377,7 @@ public class DataDTOToMVELTranslator {
                     eof = true;
                     end = stringValue.length() - 1;
                 }
-                String processedValue = stringValue.substring(initial, end);
-
-                int miltyQuoteNum = 4;
-                if (stringValue.contains(",") && StringUtils.countMatches(processedValue, "\"") >= miltyQuoteNum) {
-                    processedValue = escapeInternalMiltyQuotes(processedValue);
-                } else {
-                    processedValue = escapeInternalQuotes(processedValue);
-                }
-                temp.add(processedValue);
+                temp.add(stringValue.substring(initial, end));
                 initial = end + 1;
             }
             response = temp.toArray(response);
@@ -513,7 +510,8 @@ public class DataDTOToMVELTranslator {
             //This must be a map field, convert the field name to syntax MVEL can understand for map access
             convertedField = convertedField.substring(0, convertedField.indexOf(FieldManager.MAPFIELDSEPARATOR))
                     + "[\"" + convertedField.substring(convertedField.indexOf(FieldManager.MAPFIELDSEPARATOR) +
-                    FieldManager.MAPFIELDSEPARATOR.length(), convertedField.length()) + "\"]";
+                    FieldManager.MAPFIELDSEPARATOR.length(), convertedField.length())
+                    .replace("\\", "\\\\").replace("\"", "\\\"") + "\"]";
 
             isMapField = true;
         }
@@ -595,6 +593,11 @@ public class DataDTOToMVELTranslator {
     ) throws MVELTranslationException {
         StringBuilder response = new StringBuilder();
         if (isFieldComparison) {
+            if (value == null || value.length == 0 || !FIELD_PATH_PATTERN.matcher(String.valueOf(value[0])).matches()) {
+                throw new MVELTranslationException(MVELTranslationException.INCOMPATIBLE_RULE,
+                        "Cannot format value for the field (" + fieldName + "). Field comparisons require a field "
+                                + "name, and you entered: (" + (value == null || value.length == 0 ? null : value[0]) + ")");
+            }
             switch (type) {
                 case MONEY:
                     response.append(entityKey);
@@ -630,7 +633,12 @@ public class DataDTOToMVELTranslator {
 
                 switch (type) {
                     case BOOLEAN:
-                        response.append(value[j]);
+                        if (!"true".equalsIgnoreCase(parsableVal) && !"false".equalsIgnoreCase(parsableVal)) {
+                            throw new MVELTranslationException(MVELTranslationException.INCOMPATIBLE_RULE,
+                                    "Cannot format value for the field (" + fieldName + ") based on field type. "
+                                            + "The type of field is Boolean, and you entered: (" + parsableVal + ")");
+                        }
+                        response.append(parsableVal.toLowerCase());
                         break;
                     case DECIMAL:
                         try {
@@ -649,13 +657,9 @@ public class DataDTOToMVELTranslator {
                             if (ignoreCase) {
                                 response.append("MvelHelper.toUpperCase(");
                             }
-                            if (!ignoreQuotes) {
-                                response.append("\"");
-                            }
-                            response.append(value[j]);
-                            if (!ignoreQuotes) {
-                                response.append("\"");
-                            }
+                            response.append("\"");
+                            response.append(parsableVal.replace("\\", "\\\\").replace("\"", "\\\""));
+                            response.append("\"");
                             if (ignoreCase) {
                                 response.append(")");
                             }
@@ -716,34 +720,30 @@ public class DataDTOToMVELTranslator {
                         }
                         break;
                     default:
-                        String stringVersionState = String.valueOf(value[j]);
-                        String stringVersionStateTrimmed = String.valueOf(value[j]).trim();
-                        boolean alreadyHasQuotesTrimmed = stringVersionStateTrimmed.startsWith("\"")
-                                && stringVersionStateTrimmed.endsWith("\"");
-                        boolean alreadyHasQuotes = stringVersionState.startsWith("\"")
-                                && stringVersionStateTrimmed.endsWith("\"");
-
-                        if (alreadyHasQuotes || alreadyHasQuotesTrimmed) {
-                            int openQuoteIndex = stringVersionState.indexOf("\"") + 1;
-                            int closeQuoteIndex = stringVersionState.lastIndexOf("\"");
-                            String substring = stringVersionState.substring(openQuoteIndex, closeQuoteIndex);
-                            int paddingRightLength = stringVersionState.length() - closeQuoteIndex;
-                            //don't forget to pad left and/or right according to original string, this will make string exactly the same
-                            //probably trimming is ok business logic, but padding will make unit tests happy and green :)
-                            stringVersionState = String.format("%" + openQuoteIndex + "s", "\"")
-                                    + substring.replace("\"", "\\\"")
-                                    + String.format("%-" + paddingRightLength + "s", "\"");
+                        String stringValue = String.valueOf(value[j]);
+                        String trimmedValue = stringValue.trim();
+                        if (ignoreQuotes && UNQUOTED_LITERAL_PATTERN.matcher(trimmedValue).matches()) {
+                            response.append(stringValue);
+                            break;
+                        }
+                        String leadingPadding = "";
+                        String literal = stringValue;
+                        String trailingPadding = "";
+                        if (trimmedValue.length() > 1 && trimmedValue.startsWith("\"") && trimmedValue.endsWith("\"")) {
+                            int openQuoteIndex = stringValue.indexOf('"');
+                            int closeQuoteIndex = stringValue.lastIndexOf('"');
+                            leadingPadding = stringValue.substring(0, openQuoteIndex);
+                            literal = stringValue.substring(openQuoteIndex + 1, closeQuoteIndex);
+                            trailingPadding = stringValue.substring(closeQuoteIndex + 1);
                         }
                         if (ignoreCase) {
                             response.append("MvelHelper.toUpperCase(");
                         }
-                        if (!ignoreQuotes && !alreadyHasQuotes) {
-                            response.append("\"");
-                        }
-                        response.append(stringVersionState);
-                        if (!ignoreQuotes && !alreadyHasQuotes) {
-                            response.append("\"");
-                        }
+                        response.append(leadingPadding);
+                        response.append("\"");
+                        response.append(literal.replace("\\", "\\\\").replace("\"", "\\\""));
+                        response.append("\"");
+                        response.append(trailingPadding);
                         if (ignoreCase) {
                             response.append(")");
                         }
