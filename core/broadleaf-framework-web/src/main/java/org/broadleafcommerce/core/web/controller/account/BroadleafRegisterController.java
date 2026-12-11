@@ -34,6 +34,8 @@ import org.broadleafcommerce.profile.web.core.service.register.RegistrationServi
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.bind.annotation.InitBinder;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,6 +54,18 @@ import jakarta.servlet.http.HttpServletResponse;
  * @author bpolster
  */
 public class BroadleafRegisterController extends BroadleafAbstractController {
+
+    protected static final String[] ALLOWED_REGISTRATION_FIELDS = {
+            "customer.username",
+            "customer.emailAddress",
+            "customer.firstName",
+            "customer.lastName",
+            "customer.receiveEmail",
+            "password",
+            "passwordConfirm",
+            "redirectUrl",
+            "providerId"
+    };
 
     protected static String registerSuccessView = "ajaxredirect:";
     protected static String registerView = "authentication/register";
@@ -129,6 +143,15 @@ public class BroadleafRegisterController extends BroadleafAbstractController {
             customerService.detachCustomer(registerCustomerForm.getCustomer());
             return getRegisterView();
         }
+    }
+
+    /**
+     * The registration form carries the persistent {@link Customer} entity, so only the fields a shopper is meant to
+     * supply may be bound from the request. Identity and state fields (e.g. customer.id, customer.registered) are not.
+     */
+    @InitBinder("registerCustomerForm")
+    public void initRegisterCustomerFormBinder(WebDataBinder binder) {
+        binder.setAllowedFields(ALLOWED_REGISTRATION_FIELDS);
     }
 
     public RegisterCustomerForm initCustomerRegistrationForm() {
