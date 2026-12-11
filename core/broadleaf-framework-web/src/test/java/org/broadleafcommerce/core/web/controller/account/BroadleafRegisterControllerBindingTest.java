@@ -83,7 +83,16 @@ public class BroadleafRegisterControllerBindingTest {
 
     @Test
     public void registrationDoesNotBindCustomerIdentityOrStateFields() throws Exception {
-        mockMvc.perform(post("/register")
+        assertHostileFieldsNotBound("/register");
+    }
+
+    @Test
+    public void registrationWithRenamedFormDoesNotBindCustomerIdentityOrStateFields() throws Exception {
+        assertHostileFieldsNotBound("/register/renamed");
+    }
+
+    private void assertHostileFieldsNotBound(String path) throws Exception {
+        mockMvc.perform(post(path)
                 .param("customer.id", "42")
                 .param("customer.deactivated", "true")
                 .param("customer.externalId", "victim-external-id")
@@ -128,6 +137,22 @@ public class BroadleafRegisterControllerBindingTest {
         @ModelAttribute("registerCustomerForm")
         @Override
         public RegisterCustomerForm initCustomerRegistrationForm() {
+            return super.initCustomerRegistrationForm();
+        }
+
+        @PostMapping("/renamed")
+        public String processRenamedRegister(
+                @ModelAttribute("signupForm") RegisterCustomerForm signupForm,
+                BindingResult errors,
+                HttpServletRequest request,
+                HttpServletResponse response,
+                Model model
+        ) throws ServiceException, PricingException {
+            return super.processRegister(signupForm, errors, request, response, model);
+        }
+
+        @ModelAttribute("signupForm")
+        public RegisterCustomerForm initSignupForm() {
             return super.initCustomerRegistrationForm();
         }
 

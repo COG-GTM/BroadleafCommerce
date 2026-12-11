@@ -148,10 +148,13 @@ public class BroadleafRegisterController extends BroadleafAbstractController {
     /**
      * The registration form carries the persistent {@link Customer} entity, so only the fields a shopper is meant to
      * supply may be bound from the request. Identity and state fields (e.g. customer.id, customer.registered) are not.
+     * Applied by target type so subclasses that rename the model attribute stay protected.
      */
-    @InitBinder("registerCustomerForm")
+    @InitBinder
     public void initRegisterCustomerFormBinder(WebDataBinder binder) {
-        binder.setAllowedFields(ALLOWED_REGISTRATION_FIELDS);
+        if (binder.getTarget() instanceof RegisterCustomerForm) {
+            binder.setAllowedFields(ALLOWED_REGISTRATION_FIELDS);
+        }
     }
 
     public RegisterCustomerForm initCustomerRegistrationForm() {
