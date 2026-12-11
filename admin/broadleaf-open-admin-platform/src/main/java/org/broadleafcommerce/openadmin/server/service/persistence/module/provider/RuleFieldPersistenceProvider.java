@@ -69,6 +69,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.annotation.Resource;
 import jakarta.persistence.Embeddable;
@@ -93,6 +95,12 @@ public class RuleFieldPersistenceProvider extends FieldPersistenceProviderAdapte
     protected SandBoxHelper sandBoxHelper;
     @Resource(name = "blRuleFieldExtractionUtility")
     protected RuleFieldExtractionUtility ruleFieldExtractionUtility;
+
+    /**
+     * Type names a raw MVEL quantity rule may reference: the sandbox defaults plus the offer rule imports
+     */
+    protected static final Set<String> RAW_MVEL_ALLOWED_TYPES = Stream.concat(
+            MvelRuleSandbox.DEFAULT_ALLOWED_TYPES.stream(), Stream.of("OfferType", "FulfillmentType")).collect(Collectors.toSet());
     @Resource(name = "blRuleFieldPersistenceProviderExtensionManager")
     protected RuleFieldPersistenceProviderExtensionManager extensionManager;
     @Resource(name = "blRuleFieldPersistenceProviderCascadeExtensionManager")
@@ -822,9 +830,12 @@ public class RuleFieldPersistenceProvider extends FieldPersistenceProviderAdapte
                             quantityBasedRule.setQuantity(dto.getQuantity());
                             quantityBasedRule.setMatchRule(clearMvelString(translator, entityKey, fieldService, dto));
                             if (StringUtils.isEmpty(quantityBasedRule.getMatchRule())
-                                    && !StringUtils.isEmpty(dw.getRawMvel())
-                                    && MvelRuleSandbox.findViolation(dw.getRawMvel(),
-                                    MvelRuleSandbox.DEFAULT_ALLOWED_TYPES, null) == null) {
+                                    && !StringUtils.isEmpty(dw.getRawMvel())) {
+                                String violation = MvelRuleSandbox.findViolation(dw.getRawMvel(), RAW_MVEL_ALLOWED_TYPES, null);
+                                if (violation != null) {
+                                    throw new IllegalArgumentException("Unable to save the rule of type ("
+                                            + memberType.getName() + "): " + violation);
+                                }
                                 quantityBasedRule.setMatchRule(dw.getRawMvel());
                             }
                             PropertyUtils.setNestedProperty(quantityBasedRule, mappedBy, parent);
