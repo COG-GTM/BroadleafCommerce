@@ -35,6 +35,7 @@ import org.mvel2.ParserContext;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
+import java.text.DateFormat;
 import java.text.ParseException;
 import java.util.Calendar;
 import java.util.HashMap;
@@ -190,6 +191,7 @@ public class MvelHelper {
                 context.addImport("MvelHelper", MvelHelper.class);
                 context.addImport("CollectionUtils", SelectizeCollectionUtils.class);
                 context.addImport("StringUtils", StringUtils.class);
+                context.addImport("DateFormat", DateFormat.class);
                 if (MapUtils.isNotEmpty(additionalContextImports)) {
                     for (Entry<String, Class<?>> entry : additionalContextImports.entrySet()) {
                         context.addImport(entry.getKey(), entry.getValue());

@@ -34,7 +34,7 @@ public final class MvelRuleSandbox {
      * Types that every rule may reference by simple name.
      */
     public static final Set<String> DEFAULT_ALLOWED_TYPES = Set.of(
-            "MvelHelper", "CollectionUtils", "StringUtils", "String", "Math", "Integer", "Long", "Double", "Float", "Short", "Byte",
+            "MvelHelper", "CollectionUtils", "StringUtils", "DateFormat", "String", "Math", "Integer", "Long", "Double", "Float", "Short", "Byte",
             "Boolean", "Character");
 
     private static final Set<String> BLOCKED_KEYWORDS = Set.of(
@@ -55,11 +55,11 @@ public final class MvelRuleSandbox {
             "persist", "flush", "delete", "save", "set");
 
     /**
-     * The rule builder emits fully qualified calls to commons-lang3 StringUtils (see DataDTOToMVELTranslator), which
-     * is otherwise identical to the allowlisted "StringUtils" import.
+     * The rule builder emits fully qualified calls to commons-lang3 StringUtils (see DataDTOToMVELTranslator) and legacy
+     * rules use java.text.DateFormat; both are otherwise identical to the allowlisted simple name imports.
      */
-    private static final Pattern ALLOWED_QUALIFIED_TYPE =
-            Pattern.compile("(?<![A-Za-z0-9_$.])org\\.apache\\.commons\\.lang3\\.(StringUtils)(?=\\s*\\.)");
+    private static final Pattern ALLOWED_QUALIFIED_TYPE = Pattern.compile(
+            "(?<![A-Za-z0-9_$.])(?:org\\.apache\\.commons\\.lang3|java\\.text)\\.(StringUtils|DateFormat)(?=\\s*\\.)");
     private static final Pattern SETTER = Pattern.compile("^set[A-Z_$].*");
     private static final Pattern COMPARISON_OPERATOR_RUN = Pattern.compile("^(==|!=|<=|>=|~=)[-+!~]*$");
     private static final String OPERATOR_CHARS = "=!<>&|+-*/%^~";

@@ -144,6 +144,7 @@ public class MvelHelperTest extends TestCase {
                 parameters));
         assertTrue(MvelHelper.evaluateRule("CollectionUtils.intersection(?locale.?localeCode,[\"us\", \"fr\"]).size()>0",
                 parameters));
+        assertTrue(MvelHelper.evaluateRule("java.text.DateFormat.getDateTimeInstance(3,3) != null", parameters));
     }
 
     /**
