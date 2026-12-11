@@ -64,8 +64,10 @@ public class MvelHelperTest extends TestCase {
     public void testRuleWithParseErrors() {
         MvelHelper.setTestMode(true);
         boolean result = MvelHelper.evaluateRule("BadFunction(xyz)", null);
+        boolean unbalanced = MvelHelper.evaluateRule("((1 == 1)", null, new HashMap<>());
         MvelHelper.setTestMode(false);
         assertFalse(result);
+        assertFalse(unbalanced);
     }
 
     /**

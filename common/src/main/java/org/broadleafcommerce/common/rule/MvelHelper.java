@@ -210,8 +210,16 @@ public class MvelHelper {
                     return false;
                 }
 
-                synchronized (expressionCache) {
+                try {
                     exp = MVEL.compileExpression(modifiedRule, context);
+                } catch (RuntimeException e) {
+                    if (!TEST_MODE && LOG.isInfoEnabled()) {
+                        LOG.info("Unable to compile the mvel expression (" + StringUtil.sanitize(rule)
+                                + "). Returning false for the match expression", e);
+                    }
+                    return false;
+                }
+                synchronized (expressionCache) {
                     expressionCache.put(rule, exp);
                 }
             }
