@@ -68,7 +68,6 @@ public class MvelHelper {
     private static final Map<String, Serializable> DEFAULT_EXPRESSION_CACHE = new EfficientLRUMap<String, Serializable>(5000);
     private static final Log LOG = LogFactory.getLog(MvelHelper.class);
     private static boolean TEST_MODE = false;
-    private static final Pattern LEGACY_UPPER_CASE_PATTERN = Pattern.compile("MVEL\\.eval\\(\\s*\"toUpperCase\\(\\)\"\\s*,\\s*");
 
     static {
         System.setProperty("mvel2.disable.jit", "true");
@@ -259,7 +258,7 @@ public class MvelHelper {
      * @see {@link #getRuleAttributeMaps()}
      */
     protected static String modifyExpression(String rule, Map<String, Object> ruleParameters, ParserContext context) {
-        String modifiedExpression = LEGACY_UPPER_CASE_PATTERN.matcher(rule).replaceAll("MvelHelper.toUpperCase(");
+        String modifiedExpression = MvelRuleSandbox.LEGACY_UPPER_CASE.matcher(rule).replaceAll("MvelHelper.toUpperCase(");
         for (String attributeMap : getRuleAttributeMaps()) {
             modifiedExpression = modifiedExpression.replaceAll(
                     attributeMap + "\\(\\)\\[(.*?)\\](?!\\.\\?value)",

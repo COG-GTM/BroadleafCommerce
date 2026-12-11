@@ -60,6 +60,10 @@ public final class MvelRuleSandbox {
      */
     private static final Pattern ALLOWED_QUALIFIED_TYPE = Pattern.compile(
             "(?<![A-Za-z0-9_$.])(?:org\\.apache\\.commons\\.lang3|java\\.text)\\.(StringUtils|DateFormat)(?=\\s*\\.)");
+    /**
+     * Legacy rule builder output for upper casing, rewritten to MvelHelper.toUpperCase before evaluation.
+     */
+    public static final Pattern LEGACY_UPPER_CASE = Pattern.compile("MVEL\\.eval\\(\\s*\"toUpperCase\\(\\)\"\\s*,\\s*");
     private static final Pattern MUTATOR = Pattern.compile(
             "^(set|add|remove|clear|put|delete|update|create|save|persist|merge|reset|assign|apply|increment|decrement|"
                     + "finalize|move|replace|register|unregister|refresh|detach|evict|execute|run|call|submit|send)"
@@ -88,6 +92,7 @@ public final class MvelRuleSandbox {
         }
         Collection<String> types = allowedTypes == null ? Collections.emptySet() : allowedTypes;
         Collection<String> variables = variableNames == null ? Collections.emptySet() : variableNames;
+        expression = LEGACY_UPPER_CASE.matcher(expression).replaceAll("MvelHelper.toUpperCase(");
         expression = ALLOWED_QUALIFIED_TYPE.matcher(expression).replaceAll("$1");
         int length = expression.length();
         boolean packageLikeChain = false;

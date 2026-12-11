@@ -28,6 +28,7 @@ import org.broadleafcommerce.common.RequestDTOImpl;
 import org.broadleafcommerce.common.locale.domain.Locale;
 import org.broadleafcommerce.common.locale.domain.LocaleImpl;
 import org.broadleafcommerce.common.rule.MvelHelper;
+import org.broadleafcommerce.common.rule.MvelRuleSandbox;
 import org.broadleafcommerce.common.web.BroadleafRequestContext;
 
 import java.io.ByteArrayOutputStream;
@@ -148,6 +149,15 @@ public class MvelHelperTest extends TestCase {
         assertTrue(MvelHelper.evaluateRule("CollectionUtils.intersection(?locale.?localeCode,[\"us\", \"fr\"]).size()>0",
                 parameters));
         assertTrue(MvelHelper.evaluateRule("java.text.DateFormat.getDateTimeInstance(3,3) != null", parameters));
+    }
+
+    /**
+     * Save-time validation must accept the legacy upper case helper that evaluation rewrites.
+     */
+    public void testSandboxAcceptsLegacyUpperCaseHelper() {
+        assertNull(MvelRuleSandbox.findViolation("MVEL.eval(\"toUpperCase()\",discreteOrderItem.?sku.?name)==\"ABC\"",
+                MvelRuleSandbox.DEFAULT_ALLOWED_TYPES, null));
+        assertNotNull(MvelRuleSandbox.findViolation("MVEL.eval(\"1==1\")", MvelRuleSandbox.DEFAULT_ALLOWED_TYPES, null));
     }
 
     /**
