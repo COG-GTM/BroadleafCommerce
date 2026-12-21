@@ -93,8 +93,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     private static final Set<String> DEFAULT_ALLOWED_CLASS_NAMES = Set.of(
             "java.lang.String", "java.lang.Boolean", "java.lang.Character", "java.lang.Number", "java.lang.Byte",
             "java.lang.Short", "java.lang.Integer", "java.lang.Long", "java.lang.Float", "java.lang.Double",
-            "java.math.BigInteger", "java.math.BigDecimal", "java.util.Date",
-            "java.util.ArrayList", "java.util.LinkedList", "java.util.HashMap", "java.util.LinkedHashMap",
+            "java.math.BigInteger", "java.math.BigDecimal", "java.util.Date", "java.sql.Date", "java.sql.Timestamp",
+            "java.util.ArrayList", "java.util.LinkedList", "java.util.Vector", "java.util.HashMap", "java.util.LinkedHashMap",
             "java.util.TreeMap", "java.util.HashSet", "java.util.LinkedHashSet", "java.util.TreeSet",
             "java.util.Arrays$ArrayList", "java.util.CollSer", "java.util.Collections$EmptyList",
             "java.util.Collections$EmptyMap", "java.util.Collections$EmptySet", "java.util.Collections$SingletonList",
