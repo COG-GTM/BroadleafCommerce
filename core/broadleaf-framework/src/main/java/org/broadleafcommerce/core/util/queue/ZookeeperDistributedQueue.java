@@ -82,8 +82,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     private static final Log LOG = LogFactory.getLog(ZookeeperDistributedQueue.class);
     private static final String QUEUE_ENTRY_NAME = "dz-queue-entry";
     private static final long MAX_DESERIALIZATION_DEPTH = 20L;
-    private static final long MAX_DESERIALIZATION_REFERENCES = 10000L;
-    private static final long MAX_DESERIALIZATION_ARRAY_LENGTH = 10000L;
+    private static final long MAX_DESERIALIZATION_REFERENCES = 1048576L;
+    private static final long MAX_DESERIALIZATION_ARRAY_LENGTH = 1048576L;
     private static final long MAX_DESERIALIZATION_BYTES = 1048576L;
 
     /**

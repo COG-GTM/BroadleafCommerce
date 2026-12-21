@@ -183,7 +183,7 @@ public class ZookeeperDistributedQueueDeserializationTest {
         ZookeeperDistributedQueue<Serializable> queue = new ZookeeperDistributedQueue<>(uniquePath(), zk);
 
         try {
-            queue.offer(new Long[20000]);
+            queue.offer(new Long[2_000_000]);
             fail("Expected IllegalArgumentException");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getCause() instanceof ZookeeperDistributedQueue.RejectedQueueEntryException);
