@@ -120,7 +120,7 @@ public class ZookeeperDistributedQueueDeserializationTest {
         ZookeeperDistributedQueue<SolrUpdateCommand> queue = commandQueue();
         zk.create(queue.getQueueEntryFolder() + "/dz-queue-entry", new byte[] {1, 2, 3, 4},
                 ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT_SEQUENTIAL);
-        assertTrue(queue.offer(new SiteReindexCommand()));
+        assertTrue(queue.offer(new SiteReindexCommand(9L)));
 
         assertTrue(queue.poll() instanceof SiteReindexCommand);
         assertTrue(zk.getChildren(queue.getQueueEntryFolder(), false).isEmpty());
