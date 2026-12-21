@@ -913,6 +913,11 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
      * @throws RejectedQueueEntryException if the data is malformed, contains a type that is not allowed or exceeds the graph limits
      */
     protected Object deserialize(byte[] bytes) {
+        //Strings are read without consulting the filter, so enforce the byte limit up front.
+        if (bytes.length > MAX_DESERIALIZATION_BYTES) {
+            throw new RejectedQueueEntryException("Rejected an element of " + bytes.length + " bytes from the Zookeeper queue, "
+                    + getQueueFolderPath() + ".", null);
+        }
         ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
         ObjectInputStream ois = null;
         final boolean[] rejected = {false};
