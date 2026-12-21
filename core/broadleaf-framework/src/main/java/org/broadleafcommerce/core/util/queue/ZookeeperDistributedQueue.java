@@ -963,8 +963,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             while (clazz.isArray()) {
                 clazz = clazz.getComponentType();
             }
-            //An Object[] is just a container; each element is filtered on its own.
-            if (clazz == Object.class) {
+            //Object[] and Map.Entry[] (checked by HashMap/HashSet) are just containers; each element is filtered on its own.
+            if (clazz == Object.class || clazz == Map.Entry.class) {
                 return ObjectInputFilter.Status.ALLOWED;
             }
         }
