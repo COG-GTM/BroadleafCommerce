@@ -100,7 +100,10 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             "java.util.Collections$EmptyMap", "java.util.Collections$EmptySet", "java.util.Collections$SingletonList",
             "java.util.Collections$UnmodifiableCollection", "java.util.Collections$UnmodifiableList",
             "java.util.Collections$UnmodifiableRandomAccessList", "java.util.Collections$UnmodifiableMap",
-            "java.util.Collections$UnmodifiableSet"
+            "java.util.Collections$UnmodifiableSet", "java.util.ImmutableCollections$List12",
+            "java.util.ImmutableCollections$ListN", "java.util.ImmutableCollections$Set12",
+            "java.util.ImmutableCollections$SetN", "java.util.ImmutableCollections$Map1",
+            "java.util.ImmutableCollections$MapN"
     );
 
     protected final Object QUEUE_MONITOR = new Object();
