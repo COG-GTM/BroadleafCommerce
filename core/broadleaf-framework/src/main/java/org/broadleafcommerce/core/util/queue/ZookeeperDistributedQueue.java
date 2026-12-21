@@ -38,9 +38,14 @@ import org.springframework.util.Assert;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InvalidClassException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -50,6 +55,7 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -78,6 +84,19 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     public static final int DEFAULT_MAX_QUEUE_SIZE = 500;
     private static final Log LOG = LogFactory.getLog(ZookeeperDistributedQueue.class);
     private static final String QUEUE_ENTRY_NAME = "dz-queue-entry";
+    private static final long MAX_DESERIALIZATION_DEPTH = 20L;
+    private static final long MAX_DESERIALIZATION_REFERENCES = 10000L;
+    private static final long MAX_DESERIALIZATION_ARRAY_LENGTH = 10000L;
+    private static final long MAX_DESERIALIZATION_BYTES = 1048576L;
+
+    /**
+     * JDK value types that may always be read from the queue (exact class match). {@link Number} is included because it is
+     * the serializable superclass of the numeric wrappers.
+     */
+    private static final Set<Class<?>> DEFAULT_ALLOWED_CLASSES = Set.of(
+            String.class, Boolean.class, Character.class, Number.class, Byte.class, Short.class, Integer.class,
+            Long.class, Float.class, Double.class, BigInteger.class, BigDecimal.class
+    );
 
     protected final Object QUEUE_MONITOR = new Object();
     private final String queueFolderPath;
@@ -86,6 +105,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     private final int requestedMaxQueueCapacity;
     private final DistributedLock queueAccessLock;
     private final DistributedLock configLock;
+    private final List<Class<? extends Serializable>> allowedTypes;
     private int capacity;
 
     /**
@@ -129,6 +149,30 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
      * @param acls
      */
     public ZookeeperDistributedQueue(String queuePath, ZooKeeper zk, int maxQueueSize, boolean useDefaultBasePath, List<ACL> acls) {
+        this(queuePath, zk, maxQueueSize, useDefaultBasePath, acls, Collections.emptyList());
+    }
+
+    /**
+     * Same as {@link #ZookeeperDistributedQueue(String, ZooKeeper, int, boolean, List)}, but also allows entries that are
+     * instances of (or subclasses of) the given types to be read from the queue.  By default, only JDK value types
+     * (String, boxed primitives, BigInteger and BigDecimal) can be deserialized; anything else found in Zookeeper is rejected
+     * and discarded so that an attacker with write access to Zookeeper cannot trigger arbitrary deserialization.
+     *
+     * @param queuePath
+     * @param zk
+     * @param maxQueueSize
+     * @param useDefaultBasePath
+     * @param acls
+     * @param allowedTypes types (and their subclasses) that may be placed on and read from this queue
+     */
+    public ZookeeperDistributedQueue(String queuePath, ZooKeeper zk, int maxQueueSize, boolean useDefaultBasePath,
+                                     List<ACL> acls, Collection<Class<? extends Serializable>> allowedTypes) {
+        Assert.notNull(allowedTypes, "allowedTypes cannot be null.");
+        for (Class<? extends Serializable> type : allowedTypes) {
+            Assert.isTrue(type != null && type != Serializable.class && !type.isInterface(),
+                    "allowedTypes must contain concrete or abstract classes, not interfaces such as Serializable.");
+        }
+        this.allowedTypes = List.copyOf(allowedTypes);
         Assert.notNull(zk, "The SolrZkClient cannot be null.");
         Assert.notNull(queuePath, "The queuePath cannot be null and must be a Unix-style path (e.g. '/solr-index/command-queue').");
         Assert.hasText(queuePath.trim(), "The queuePath must not be empty and should not contain white spaces.");
@@ -534,10 +578,17 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                             while (itr.hasNext()) {
                                 final T entry = itr.next();
                                 if (remainingCapacity > 0) {
+                                    final byte[] data = serialize(entry);
+                                    try {
+                                        deserialize(data);
+                                    } catch (RejectedQueueEntryException e) {
+                                        throw new IllegalArgumentException("The entry of type " + entry.getClass().getName()
+                                                + " cannot be placed on the distributed Zookeeper queue, " + getQueueFolderPath()
+                                                + ", because it contains types that are not allowed to be deserialized.", e);
+                                    }
                                     executeOperation(new GenericOperation<Void>() {
                                         @Override
                                         public Void execute() throws Exception {
-                                            byte[] data = serialize(entry);
                                             ZookeeperUtil.makePath(
                                                     getQueueEntryFolder() + '/' + getQueueEntryName(),
                                                     data,
@@ -641,6 +692,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                                 try {
                                     T entry = executeOperation(new GenericOperation<T>() {
                                         @Override
+                                        @SuppressWarnings("unchecked")
                                         public T execute() throws Exception {
                                             byte[] data = getZookeeperClient().getData(
                                                     getQueueEntryFolder() + '/' + entryName,
@@ -648,8 +700,15 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                                                     null
                                             );
 
-                                            @SuppressWarnings("unchecked")
-                                            T deserialized = (T) deserialize(data);
+                                            T deserialized;
+                                            try {
+                                                deserialized = (T) deserialize(data);
+                                            } catch (RejectedQueueEntryException e) {
+                                                LOG.error("Discarding entry " + entryName + " from the distributed Zookeeper queue, "
+                                                        + getQueueFolderPath() + ", because it contains types that are not allowed to be deserialized.", e);
+                                                getZookeeperClient().delete(getQueueEntryFolder() + '/' + entryName, -1);
+                                                return null;
+                                            }
 
                                             if (remove) {
                                                 getZookeeperClient().delete(
@@ -822,18 +881,32 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     }
 
     /**
-     * Mechanism to convert a byte array to an object.  Default implementation uses {@link ObjectInputStream}.
+     * Mechanism to convert a byte array to an object.  Default implementation uses {@link ObjectInputStream} restricted by
+     * {@link #checkDeserialization(ObjectInputFilter.FilterInfo)}.
      *
      * @param bytes
      * @return
+     * @throws RejectedQueueEntryException if the data contains a type that is not allowed or exceeds the graph limits
      */
     protected Object deserialize(byte[] bytes) {
         ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
         ObjectInputStream ois = null;
+        final boolean[] rejected = {false};
         try {
             ois = new ObjectInputStream(bais);
+            ois.setObjectInputFilter(info -> {
+                ObjectInputFilter.Status status = checkDeserialization(info);
+                if (status == ObjectInputFilter.Status.REJECTED) {
+                    rejected[0] = true;
+                }
+                return status;
+            });
             return ois.readObject();
         } catch (IOException | ClassNotFoundException e) {
+            if (rejected[0] && e instanceof InvalidClassException) {
+                throw new RejectedQueueEntryException("Rejected deserialization of an element from the Zookeeper queue, "
+                        + getQueueFolderPath() + ".", e);
+            }
             throw new DistributedQueueException("Unable to deserialze an element from the Zookeeper queue.", e);
         } finally {
             if (ois != null) {
@@ -854,6 +927,49 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                 }
             }
         }
+    }
+
+    /**
+     * Allow-list filter applied to every class and graph limit encountered while deserializing data read from Zookeeper.
+     *
+     * @param info
+     * @return {@link ObjectInputFilter.Status#REJECTED} for any class not allowed by {@link #isAllowedQueueType(Class)} or
+     * any stream that exceeds the depth, reference, array length or byte limits
+     */
+    protected ObjectInputFilter.Status checkDeserialization(ObjectInputFilter.FilterInfo info) {
+        if (info.depth() > MAX_DESERIALIZATION_DEPTH
+                || info.references() > MAX_DESERIALIZATION_REFERENCES
+                || info.arrayLength() > MAX_DESERIALIZATION_ARRAY_LENGTH
+                || info.streamBytes() > MAX_DESERIALIZATION_BYTES) {
+            return ObjectInputFilter.Status.REJECTED;
+        }
+        Class<?> clazz = info.serialClass();
+        if (clazz == null) {
+            return ObjectInputFilter.Status.UNDECIDED;
+        }
+        while (clazz.isArray()) {
+            clazz = clazz.getComponentType();
+        }
+        return isAllowedQueueType(clazz) ? ObjectInputFilter.Status.ALLOWED : ObjectInputFilter.Status.REJECTED;
+    }
+
+    /**
+     * Whether the given class may be deserialized from this queue: primitives, the JDK value types in
+     * {@link #DEFAULT_ALLOWED_CLASSES}, or subclasses of the types this queue was constructed with.
+     *
+     * @param clazz
+     * @return
+     */
+    protected boolean isAllowedQueueType(Class<?> clazz) {
+        if (clazz.isPrimitive() || DEFAULT_ALLOWED_CLASSES.contains(clazz)) {
+            return true;
+        }
+        for (Class<? extends Serializable> allowedType : allowedTypes) {
+            if (allowedType.isAssignableFrom(clazz)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -991,6 +1107,20 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                         + getQueueFolderPath(), e);
             }
         }
+    }
+
+    /**
+     * Thrown when data read from Zookeeper contains a type that is not allowed to be deserialized by this queue.
+     */
+    public static class RejectedQueueEntryException extends DistributedQueueException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public RejectedQueueEntryException(String message, Throwable cause) {
+            super(message, cause);
+        }
+
     }
 
 }
