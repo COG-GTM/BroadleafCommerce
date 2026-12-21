@@ -21,6 +21,8 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.solr.client.solrj.SolrClient;
 import org.apache.solr.client.solrj.impl.CloudSolrClient;
+import org.apache.solr.common.SolrDocumentBase;
+import org.apache.solr.common.SolrInputField;
 import org.apache.zookeeper.ZooKeeper;
 import org.broadleafcommerce.core.util.lock.ReentrantDistributedZookeeperLock;
 import org.broadleafcommerce.core.util.queue.ZookeeperDistributedQueue;
@@ -29,6 +31,7 @@ import org.springframework.util.Assert;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -145,7 +148,8 @@ public class DefaultSolrIndexQueueProvider implements SolrIndexQueueProvider {
     }
 
     protected BlockingQueue<? super SolrUpdateCommand> createDistributedQueue(String queueName) {
-        return new ZookeeperDistributedQueue<>(QUEUE_PATH + '/' + queueName, getZookeeper(), MAX_QUEUE_SIZE);
+        return new ZookeeperDistributedQueue<>(QUEUE_PATH + '/' + queueName, getZookeeper(), MAX_QUEUE_SIZE, true, null,
+                List.of(SolrUpdateCommand.class, SolrDocumentBase.class, SolrInputField.class));
     }
 
     protected Lock createLocalLock(String lockName) {
