@@ -83,8 +83,9 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     private static final String QUEUE_ENTRY_NAME = "dz-queue-entry";
     private static final long MAX_DESERIALIZATION_DEPTH = 20L;
     private static final long MAX_DESERIALIZATION_REFERENCES = 1048576L;
-    private static final long MAX_DESERIALIZATION_ARRAY_LENGTH = 1048576L;
     private static final long MAX_DESERIALIZATION_BYTES = 1048576L;
+    //Arrays are allocated before their elements are read; a longer reference array can't be filled from a 1 MB stream anyway.
+    private static final long MAX_DESERIALIZATION_ARRAY_LENGTH = MAX_DESERIALIZATION_BYTES / 4;
 
     /**
      * JDK value and collection types that may always be read from the queue (exact class name match). {@link Number} is
