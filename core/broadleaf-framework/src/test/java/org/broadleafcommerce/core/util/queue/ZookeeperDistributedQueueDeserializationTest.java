@@ -116,6 +116,17 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
+    public void malformedEntryIsDiscardedAndLaterEntriesAreRead() throws Exception {
+        ZookeeperDistributedQueue<SolrUpdateCommand> queue = commandQueue();
+        zk.create(queue.getQueueEntryFolder() + "/dz-queue-entry", new byte[] {1, 2, 3, 4},
+                ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT_SEQUENTIAL);
+        assertTrue(queue.offer(new SiteReindexCommand()));
+
+        assertTrue(queue.poll() instanceof SiteReindexCommand);
+        assertTrue(zk.getChildren(queue.getQueueEntryFolder(), false).isEmpty());
+    }
+
+    @Test
     public void timedPollWaitsWhenOnlyPoisonedEntriesExist() throws Exception {
         ZookeeperDistributedQueue<SolrUpdateCommand> queue = commandQueue();
         zk.create(queue.getQueueEntryFolder() + "/dz-queue-entry", toBytes(new UnexpectedPayload("malicious")),

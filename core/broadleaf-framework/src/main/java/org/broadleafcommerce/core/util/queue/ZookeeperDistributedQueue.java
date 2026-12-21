@@ -38,7 +38,6 @@ import org.springframework.util.Assert;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InvalidClassException;
 import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -897,7 +896,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
      *
      * @param bytes
      * @return
-     * @throws RejectedQueueEntryException if the data contains a type that is not allowed or exceeds the graph limits
+     * @throws RejectedQueueEntryException if the data is malformed, contains a type that is not allowed or exceeds the graph limits
      */
     protected Object deserialize(byte[] bytes) {
         ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
@@ -917,11 +916,10 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             });
             return ois.readObject();
         } catch (IOException | ClassNotFoundException e) {
-            if (rejected[0] && e instanceof InvalidClassException) {
-                throw new RejectedQueueEntryException("Rejected deserialization of an element from the Zookeeper queue, "
-                        + getQueueFolderPath() + ".", e);
-            }
-            throw new DistributedQueueException("Unable to deserialze an element from the Zookeeper queue.", e);
+            //The bytes are already in memory, so any failure here means the entry itself can never be read.
+            String reason = rejected[0] ? "Rejected deserialization of" : "Unable to deserialize";
+            throw new RejectedQueueEntryException(reason + " an element from the Zookeeper queue, "
+                    + getQueueFolderPath() + ".", e);
         } finally {
             if (ois != null) {
                 try {
