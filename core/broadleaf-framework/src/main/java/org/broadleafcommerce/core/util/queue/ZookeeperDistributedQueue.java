@@ -716,7 +716,13 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                                             } catch (RejectedQueueEntryException e) {
                                                 LOG.error("Discarding entry " + entryName + " from the distributed Zookeeper queue, "
                                                         + getQueueFolderPath() + ", because it contains types that are not allowed to be deserialized.", e);
-                                                getZookeeperClient().delete(getQueueEntryFolder() + '/' + entryName, -1);
+                                                try {
+                                                    getZookeeperClient().delete(getQueueEntryFolder() + '/' + entryName, -1);
+                                                } catch (KeeperException ke) {
+                                                    //e.g. no delete permission or the znode has children; skip it rather than stop reading the queue.
+                                                    LOG.warn("Unable to delete rejected entry " + entryName + " from the distributed Zookeeper queue, "
+                                                            + getQueueFolderPath() + ".", ke);
+                                                }
                                                 return null;
                                             }
 
