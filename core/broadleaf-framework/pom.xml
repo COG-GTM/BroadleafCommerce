@@ -158,6 +158,13 @@
 
         <!-- Tests -->
         <dependency>
+            <!-- Needed by the embedded ZooKeeperServer in ZookeeperDistributedQueueDeserializationTest (provided scope in zookeeper) -->
+            <groupId>io.dropwizard.metrics</groupId>
+            <artifactId>metrics-core</artifactId>
+            <version>4.1.12.1</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.apache.groovy</groupId>
             <artifactId>groovy-all</artifactId>
             <scope>test</scope>

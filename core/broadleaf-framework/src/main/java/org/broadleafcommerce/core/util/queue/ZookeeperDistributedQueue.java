@@ -44,8 +44,6 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
-import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -90,12 +88,20 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     private static final long MAX_DESERIALIZATION_BYTES = 1048576L;
 
     /**
-     * JDK value types that may always be read from the queue (exact class match). {@link Number} is included because it is
-     * the serializable superclass of the numeric wrappers.
+     * JDK value and collection types that may always be read from the queue (exact class name match). {@link Number} is
+     * included because it is the serializable superclass of the numeric wrappers. Collection elements are filtered too.
      */
-    private static final Set<Class<?>> DEFAULT_ALLOWED_CLASSES = Set.of(
-            String.class, Boolean.class, Character.class, Number.class, Byte.class, Short.class, Integer.class,
-            Long.class, Float.class, Double.class, BigInteger.class, BigDecimal.class
+    private static final Set<String> DEFAULT_ALLOWED_CLASS_NAMES = Set.of(
+            "java.lang.String", "java.lang.Boolean", "java.lang.Character", "java.lang.Number", "java.lang.Byte",
+            "java.lang.Short", "java.lang.Integer", "java.lang.Long", "java.lang.Float", "java.lang.Double",
+            "java.math.BigInteger", "java.math.BigDecimal", "java.util.Date",
+            "java.util.ArrayList", "java.util.LinkedList", "java.util.HashMap", "java.util.LinkedHashMap",
+            "java.util.TreeMap", "java.util.HashSet", "java.util.LinkedHashSet", "java.util.TreeSet",
+            "java.util.Arrays$ArrayList", "java.util.CollSer", "java.util.Collections$EmptyList",
+            "java.util.Collections$EmptyMap", "java.util.Collections$EmptySet", "java.util.Collections$SingletonList",
+            "java.util.Collections$UnmodifiableCollection", "java.util.Collections$UnmodifiableList",
+            "java.util.Collections$UnmodifiableRandomAccessList", "java.util.Collections$UnmodifiableMap",
+            "java.util.Collections$UnmodifiableSet"
     );
 
     protected final Object QUEUE_MONITOR = new Object();
@@ -154,9 +160,11 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
 
     /**
      * Same as {@link #ZookeeperDistributedQueue(String, ZooKeeper, int, boolean, List)}, but also allows entries that are
-     * instances of (or subclasses of) the given types to be read from the queue.  By default, only JDK value types
-     * (String, boxed primitives, BigInteger and BigDecimal) can be deserialized; anything else found in Zookeeper is rejected
-     * and discarded so that an attacker with write access to Zookeeper cannot trigger arbitrary deserialization.
+     * instances of (or subclasses of) the given types to be read from the queue.  By default, only JDK value and collection
+     * types (see {@link #isAllowedQueueType(Class)}) can be deserialized.  Anything else found in Zookeeper is rejected and
+     * deleted, even by {@link #peek()}, so that an attacker with write access to Zookeeper cannot trigger arbitrary
+     * deserialization.  When upgrading, drain queues that hold other types or pass those types here, otherwise pending
+     * entries of those types are discarded.
      *
      * @param queuePath
      * @param zk
@@ -746,24 +754,27 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                                 }
                             }
 
-                            return out;
-                        } else {
-                            //Unlock here so that we're not holding the lock while we wait...
-                            lock.unlock();
-                            locked = false;
-
-                            if (timeout < 0L) {
-                                //Wait forever
-                                QUEUE_MONITOR.wait();
-                            } else if (timeout > 0L && waitTime > 0L) {
-                                //Wait for a period of time
-                                long start = System.currentTimeMillis();
-                                QUEUE_MONITOR.wait(waitTime);
-                                long end = System.currentTimeMillis();
-                                waitTime -= (end - start);  //Keep track of how long we waited.
-                            } else {
+                            //Entries that were discarded or removed by another node don't count, so keep waiting if nothing was read.
+                            if (!out.isEmpty()) {
                                 return out;
                             }
+                        }
+
+                        //Unlock here so that we're not holding the lock while we wait...
+                        lock.unlock();
+                        locked = false;
+
+                        if (timeout < 0L) {
+                            //Wait forever
+                            QUEUE_MONITOR.wait();
+                        } else if (timeout > 0L && waitTime > 0L) {
+                            //Wait for a period of time
+                            long start = System.currentTimeMillis();
+                            QUEUE_MONITOR.wait(waitTime);
+                            long end = System.currentTimeMillis();
+                            waitTime -= (end - start);  //Keep track of how long we waited.
+                        } else {
+                            return out;
                         }
                     } finally {
                         if (locked) {
@@ -894,8 +905,11 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         final boolean[] rejected = {false};
         try {
             ois = new ObjectInputStream(bais);
+            final ObjectInputFilter queueFilter = this::checkDeserialization;
+            final ObjectInputFilter jvmFilter = ObjectInputFilter.Config.getSerialFilter();
+            final ObjectInputFilter filter = jvmFilter == null ? queueFilter : ObjectInputFilter.merge(queueFilter, jvmFilter);
             ois.setObjectInputFilter(info -> {
-                ObjectInputFilter.Status status = checkDeserialization(info);
+                ObjectInputFilter.Status status = filter.checkInput(info);
                 if (status == ObjectInputFilter.Status.REJECTED) {
                     rejected[0] = true;
                 }
@@ -947,21 +961,27 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         if (clazz == null) {
             return ObjectInputFilter.Status.UNDECIDED;
         }
-        while (clazz.isArray()) {
-            clazz = clazz.getComponentType();
+        if (clazz.isArray()) {
+            while (clazz.isArray()) {
+                clazz = clazz.getComponentType();
+            }
+            //An Object[] is just a container; each element is filtered on its own.
+            if (clazz == Object.class) {
+                return ObjectInputFilter.Status.ALLOWED;
+            }
         }
         return isAllowedQueueType(clazz) ? ObjectInputFilter.Status.ALLOWED : ObjectInputFilter.Status.REJECTED;
     }
 
     /**
-     * Whether the given class may be deserialized from this queue: primitives, the JDK value types in
-     * {@link #DEFAULT_ALLOWED_CLASSES}, or subclasses of the types this queue was constructed with.
+     * Whether the given class may be deserialized from this queue: primitives, the JDK types in
+     * {@link #DEFAULT_ALLOWED_CLASS_NAMES}, or subclasses of the types this queue was constructed with.
      *
      * @param clazz
      * @return
      */
     protected boolean isAllowedQueueType(Class<?> clazz) {
-        if (clazz.isPrimitive() || DEFAULT_ALLOWED_CLASSES.contains(clazz)) {
+        if (clazz.isPrimitive() || DEFAULT_ALLOWED_CLASS_NAMES.contains(clazz.getName())) {
             return true;
         }
         for (Class<? extends Serializable> allowedType : allowedTypes) {

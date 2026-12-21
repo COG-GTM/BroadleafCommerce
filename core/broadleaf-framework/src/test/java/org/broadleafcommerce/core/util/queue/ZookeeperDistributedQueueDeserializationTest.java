@@ -23,6 +23,10 @@ import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.ZooKeeper;
 import org.apache.zookeeper.server.ServerCnxnFactory;
 import org.apache.zookeeper.server.ZooKeeperServer;
+import org.apache.solr.common.SolrDocumentBase;
+import org.apache.solr.common.SolrInputDocument;
+import org.apache.solr.common.SolrInputField;
+import org.broadleafcommerce.core.search.service.solr.indexer.IncrementalUpdateCommand;
 import org.broadleafcommerce.core.search.service.solr.indexer.SiteReindexCommand;
 import org.broadleafcommerce.core.search.service.solr.indexer.SolrUpdateCommand;
 import org.junit.After;
@@ -38,6 +42,9 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -88,6 +95,37 @@ public class ZookeeperDistributedQueueDeserializationTest {
         assertTrue(queue.offer(new SiteReindexCommand(5L)));
 
         assertEquals(new SiteReindexCommand(5L), queue.poll());
+    }
+
+    @Test
+    public void incrementalUpdateWithDocumentsRoundTrips() {
+        ZookeeperDistributedQueue<SolrUpdateCommand> queue = commandQueue();
+        SolrInputDocument doc = new SolrInputDocument();
+        doc.addField("id", "product-1");
+        doc.addField("name", "Hot Sauce");
+        doc.addField("price", 4.99d);
+        doc.addField("tags", Arrays.asList("spicy", "sauce"));
+        doc.addField("created", new Date(0L));
+
+        assertTrue(queue.offer(new IncrementalUpdateCommand(List.of(doc), List.of("id:product-2"))));
+
+        IncrementalUpdateCommand read = (IncrementalUpdateCommand) queue.poll();
+        assertEquals("product-1", read.getSolrInputDocuments().get(0).getFieldValue("id"));
+        assertEquals(List.of("spicy", "sauce"), new ArrayList<>(read.getSolrInputDocuments().get(0).getFieldValues("tags")));
+        assertEquals(List.of("id:product-2"), read.getDeleteQueries());
+    }
+
+    @Test
+    public void timedPollWaitsWhenOnlyPoisonedEntriesExist() throws Exception {
+        ZookeeperDistributedQueue<SolrUpdateCommand> queue = commandQueue();
+        zk.create(queue.getQueueEntryFolder() + "/dz-queue-entry", toBytes(new UnexpectedPayload("malicious")),
+                ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT_SEQUENTIAL);
+
+        long start = System.currentTimeMillis();
+        assertNull(queue.poll(500L, TimeUnit.MILLISECONDS));
+
+        assertTrue("poll returned before its timeout", System.currentTimeMillis() - start >= 450L);
+        assertFalse(PAYLOAD_READ_OBJECT_CALLED.get());
     }
 
     @Test
@@ -147,7 +185,8 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     private ZookeeperDistributedQueue<SolrUpdateCommand> commandQueue() {
-        return new ZookeeperDistributedQueue<>(uniquePath(), zk, 10, true, null, List.of(SolrUpdateCommand.class));
+        return new ZookeeperDistributedQueue<>(uniquePath(), zk, 10, true, null,
+                List.of(SolrUpdateCommand.class, SolrDocumentBase.class, SolrInputField.class));
     }
 
     private static String uniquePath() {
