@@ -165,6 +165,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- Needed by ZooKeeper's SnapStream when the embedded server writes its first snapshot (provided scope in zookeeper) -->
+            <groupId>org.xerial.snappy</groupId>
+            <artifactId>snappy-java</artifactId>
+            <version>1.1.10.5</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.apache.groovy</groupId>
             <artifactId>groovy-all</artifactId>
             <scope>test</scope>
