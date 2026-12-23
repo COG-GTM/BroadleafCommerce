@@ -44,7 +44,9 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -188,6 +190,41 @@ public class ZookeeperDistributedQueueDeserializationTest {
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getCause() instanceof ZookeeperDistributedQueue.RejectedQueueEntryException);
         }
+    }
+
+    @Test
+    public void largeByteArrayWithinByteLimitRoundTrips() {
+        ZookeeperDistributedQueue<Serializable> queue = new ZookeeperDistributedQueue<>(uniquePath(), zk);
+        byte[] data = new byte[512 * 1024];
+        data[data.length - 1] = 7;
+
+        assertTrue(queue.offer(data));
+
+        assertTrue(Arrays.equals(data, (byte[]) queue.poll()));
+    }
+
+    @Test
+    public void nCopiesDeleteQueriesRoundTrip() {
+        ZookeeperDistributedQueue<SolrUpdateCommand> queue = commandQueue();
+
+        assertTrue(queue.offer(new IncrementalUpdateCommand(List.of(), Collections.nCopies(2, "id:product-3"))));
+
+        assertEquals(List.of("id:product-3", "id:product-3"), ((IncrementalUpdateCommand) queue.poll()).getDeleteQueries());
+    }
+
+    @Test
+    public void selfReferencingCollectionIsDiscarded() throws Exception {
+        ZookeeperDistributedQueue<Serializable> queue = new ZookeeperDistributedQueue<>(uniquePath(), zk);
+        HashSet<Object> set = new HashSet<>();
+        ArrayList<Object> list = new ArrayList<>();
+        set.add(list);
+        list.add(list);
+        zk.create(queue.getQueueEntryFolder() + "/dz-queue-entry", toBytes(set),
+                ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT_SEQUENTIAL);
+        assertTrue(queue.offer("after"));
+
+        assertEquals("after", queue.poll());
+        assertTrue(zk.getChildren(queue.getQueueEntryFolder(), false).isEmpty());
     }
 
     @Test(expected = IllegalArgumentException.class)

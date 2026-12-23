@@ -84,8 +84,9 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     private static final long MAX_DESERIALIZATION_DEPTH = 20L;
     private static final long MAX_DESERIALIZATION_REFERENCES = 1048576L;
     private static final long MAX_DESERIALIZATION_BYTES = 1048576L;
-    //Arrays are allocated before their elements are read; a longer reference array can't be filled from a 1 MB stream anyway.
+    //Arrays are allocated before their elements are read; a longer array can't be filled from a 1 MB stream anyway.
     private static final long MAX_DESERIALIZATION_ARRAY_LENGTH = MAX_DESERIALIZATION_BYTES / 4;
+    private static final long MAX_DESERIALIZATION_PRIMITIVE_ARRAY_LENGTH = MAX_DESERIALIZATION_BYTES;
 
     /**
      * JDK value and collection types that may always be read from the queue (exact class name match). {@link Number} is
@@ -97,7 +98,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             "java.math.BigInteger", "java.math.BigDecimal", "java.util.Date", "java.sql.Date", "java.sql.Timestamp",
             "java.util.ArrayList", "java.util.LinkedList", "java.util.Vector", "java.util.HashMap", "java.util.LinkedHashMap",
             "java.util.TreeMap", "java.util.HashSet", "java.util.LinkedHashSet", "java.util.TreeSet",
-            "java.util.Arrays$ArrayList", "java.util.CollSer", "java.util.Collections$EmptyList",
+            "java.util.Arrays$ArrayList", "java.util.CollSer", "java.util.Collections$CopiesList", "java.util.Collections$EmptyList",
             "java.util.Collections$EmptyMap", "java.util.Collections$EmptySet", "java.util.Collections$SingletonList",
             "java.util.Collections$SingletonMap", "java.util.Collections$SingletonSet",
             "java.util.Collections$SynchronizedCollection", "java.util.Collections$SynchronizedList",
@@ -939,6 +940,10 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             String reason = rejected[0] ? "Rejected deserialization of" : "Unable to deserialize";
             throw new RejectedQueueEntryException(reason + " an element from the Zookeeper queue, "
                     + getQueueFolderPath() + ".", e);
+        } catch (StackOverflowError e) {
+            //e.g. a self-referencing collection hashed while a HashSet/HashMap is rebuilt; the depth limit doesn't cover that.
+            throw new RejectedQueueEntryException("Unable to deserialize a self-referencing element from the Zookeeper queue, "
+                    + getQueueFolderPath() + ".", e);
         } finally {
             if (ois != null) {
                 try {
@@ -970,7 +975,6 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     protected ObjectInputFilter.Status checkDeserialization(ObjectInputFilter.FilterInfo info) {
         if (info.depth() > MAX_DESERIALIZATION_DEPTH
                 || info.references() > MAX_DESERIALIZATION_REFERENCES
-                || info.arrayLength() > MAX_DESERIALIZATION_ARRAY_LENGTH
                 || info.streamBytes() > MAX_DESERIALIZATION_BYTES) {
             return ObjectInputFilter.Status.REJECTED;
         }
@@ -979,6 +983,10 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             return ObjectInputFilter.Status.UNDECIDED;
         }
         if (clazz.isArray()) {
+            final boolean primitiveArray = clazz.getComponentType().isPrimitive();
+            if (info.arrayLength() > (primitiveArray ? MAX_DESERIALIZATION_PRIMITIVE_ARRAY_LENGTH : MAX_DESERIALIZATION_ARRAY_LENGTH)) {
+                return ObjectInputFilter.Status.REJECTED;
+            }
             while (clazz.isArray()) {
                 clazz = clazz.getComponentType();
             }
