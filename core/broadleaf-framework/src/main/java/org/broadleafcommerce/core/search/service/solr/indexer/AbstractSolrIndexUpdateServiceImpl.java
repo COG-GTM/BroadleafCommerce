@@ -204,15 +204,20 @@ public abstract class AbstractSolrIndexUpdateServiceImpl implements SolrIndexUpd
                     }
                     lock.lockInterruptibly();
                     try {
-                        SolrUpdateCommand command;
                         while (isRunning()) {
                             if (Thread.interrupted()) {
                                 stopRunning();
                                 return;
                             }
 
-                            command = (SolrUpdateCommand) queue.poll(getQueuePollTime(), TimeUnit.MILLISECONDS);
+                            Object entry = queue.poll(getQueuePollTime(), TimeUnit.MILLISECONDS);
+                            if (entry != null && !(entry instanceof SolrUpdateCommand)) {
+                                LOG.error("Discarding unexpected entry of type " + entry.getClass().getName()
+                                        + " from the Solr update queue.");
+                                continue;
+                            }
 
+                            SolrUpdateCommand command = (SolrUpdateCommand) entry;
                             if (command != null) {
                                 try {
                                     //We're running in a background thread, so let's just set up a new BroadleafRequestContext.
