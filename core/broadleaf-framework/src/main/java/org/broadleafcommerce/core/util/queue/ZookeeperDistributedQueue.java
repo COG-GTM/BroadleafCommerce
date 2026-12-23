@@ -934,16 +934,18 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                 }
                 return status;
             });
-            return ois.readObject();
+            try {
+                return ois.readObject();
+            } catch (RuntimeException | StackOverflowError e) {
+                //e.g. a ClassCastException from a malformed allowed type, or a self-referencing collection hashed while a
+                //HashSet/HashMap is rebuilt (the depth limit doesn't cover that).
+                throw new RejectedQueueEntryException("Unable to deserialize a malformed element from the Zookeeper queue, "
+                        + getQueueFolderPath() + ".", e);
+            }
         } catch (IOException | ClassNotFoundException e) {
             //The bytes are already in memory, so any failure here means the entry itself can never be read.
             String reason = rejected[0] ? "Rejected deserialization of" : "Unable to deserialize";
             throw new RejectedQueueEntryException(reason + " an element from the Zookeeper queue, "
-                    + getQueueFolderPath() + ".", e);
-        } catch (RuntimeException | StackOverflowError e) {
-            //e.g. a ClassCastException from a malformed allowed type, or a self-referencing collection hashed while a
-            //HashSet/HashMap is rebuilt (the depth limit doesn't cover that).
-            throw new RejectedQueueEntryException("Unable to deserialize a malformed element from the Zookeeper queue, "
                     + getQueueFolderPath() + ".", e);
         } finally {
             if (ois != null) {
