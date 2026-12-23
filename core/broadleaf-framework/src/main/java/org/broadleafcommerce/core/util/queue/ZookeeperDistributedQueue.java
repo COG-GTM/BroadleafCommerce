@@ -98,7 +98,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             "java.math.BigInteger", "java.math.BigDecimal", "java.util.Date", "java.sql.Date", "java.sql.Timestamp",
             "java.util.ArrayList", "java.util.LinkedList", "java.util.Vector", "java.util.HashMap", "java.util.LinkedHashMap",
             "java.util.TreeMap", "java.util.HashSet", "java.util.LinkedHashSet", "java.util.TreeSet",
-            "java.util.Arrays$ArrayList", "java.util.CollSer", "java.util.Collections$CopiesList", "java.util.Collections$EmptyList",
+            "java.util.Arrays$ArrayList", "java.util.CollSer", "java.util.Collections$EmptyList",
             "java.util.Collections$EmptyMap", "java.util.Collections$EmptySet", "java.util.Collections$SingletonList",
             "java.util.Collections$SingletonMap", "java.util.Collections$SingletonSet",
             "java.util.Collections$SynchronizedCollection", "java.util.Collections$SynchronizedList",
@@ -940,9 +940,10 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             String reason = rejected[0] ? "Rejected deserialization of" : "Unable to deserialize";
             throw new RejectedQueueEntryException(reason + " an element from the Zookeeper queue, "
                     + getQueueFolderPath() + ".", e);
-        } catch (StackOverflowError e) {
-            //e.g. a self-referencing collection hashed while a HashSet/HashMap is rebuilt; the depth limit doesn't cover that.
-            throw new RejectedQueueEntryException("Unable to deserialize a self-referencing element from the Zookeeper queue, "
+        } catch (RuntimeException | StackOverflowError e) {
+            //e.g. a ClassCastException from a malformed allowed type, or a self-referencing collection hashed while a
+            //HashSet/HashMap is rebuilt (the depth limit doesn't cover that).
+            throw new RejectedQueueEntryException("Unable to deserialize a malformed element from the Zookeeper queue, "
                     + getQueueFolderPath() + ".", e);
         } finally {
             if (ois != null) {

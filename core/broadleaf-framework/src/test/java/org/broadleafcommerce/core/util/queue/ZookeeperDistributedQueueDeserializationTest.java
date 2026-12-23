@@ -204,12 +204,15 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
-    public void nCopiesDeleteQueriesRoundTrip() {
+    public void nCopiesListIsRejectedOnOffer() {
         ZookeeperDistributedQueue<SolrUpdateCommand> queue = commandQueue();
 
-        assertTrue(queue.offer(new IncrementalUpdateCommand(List.of(), Collections.nCopies(2, "id:product-3"))));
-
-        assertEquals(List.of("id:product-3", "id:product-3"), ((IncrementalUpdateCommand) queue.poll()).getDeleteQueries());
+        try {
+            queue.offer(new IncrementalUpdateCommand(List.of(), Collections.nCopies(Integer.MAX_VALUE, "id:*")));
+            fail("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getCause() instanceof ZookeeperDistributedQueue.RejectedQueueEntryException);
+        }
     }
 
     @Test
