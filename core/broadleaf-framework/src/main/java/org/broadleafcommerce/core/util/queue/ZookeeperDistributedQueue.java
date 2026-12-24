@@ -99,6 +99,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             + "java.util.Collections$UnmodifiableCollection;java.util.Collections$UnmodifiableList;"
             + "java.util.Collections$UnmodifiableRandomAccessList;java.util.Collections$UnmodifiableMap;"
             + "java.util.Collections$UnmodifiableSet;java.util.CollSer;"
+            + "java.util.ImmutableCollections$List12;java.util.ImmutableCollections$ListN;java.util.ImmutableCollections$Set12;"
+            + "java.util.ImmutableCollections$SetN;java.util.ImmutableCollections$Map1;java.util.ImmutableCollections$MapN;"
             + "!*";
 
     /**
