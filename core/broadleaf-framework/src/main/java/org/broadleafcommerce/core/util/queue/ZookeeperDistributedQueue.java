@@ -755,7 +755,10 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                                 }
                             }
 
-                            return out;
+                            if (!out.isEmpty() || timeout == 0L) {
+                                return out;
+                            }
+                            //Every entry read was a rejected element that has been discarded, so read the queue again.
                         } else {
                             //Unlock here so that we're not holding the lock while we wait...
                             lock.unlock();

@@ -128,6 +128,27 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
+    public void blockingTakeWaitsForAValidEntryAfterDiscardingRejectedOnes() throws Exception {
+        ZookeeperDistributedQueue<Serializable> queue = solrQueue("blocking");
+        zk.create(queue.getQueueEntryFolder() + "/dz-queue-entry", serialize(new GadgetMarker()), ZooDefs.Ids.OPEN_ACL_UNSAFE,
+                CreateMode.PERSISTENT_SEQUENTIAL);
+
+        Thread producer = new Thread(() -> {
+            try {
+                Thread.sleep(500);
+                queue.put(new FullReindexCommand());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        producer.start();
+
+        Assert.assertTrue(queue.take() instanceof FullReindexCommand);
+        producer.join();
+        Assert.assertFalse(GadgetMarker.triggered);
+    }
+
+    @Test
     public void disallowedClassNestedInsideAllowedCommandIsRejected() throws Exception {
         ZookeeperDistributedQueue<Serializable> queue = solrQueue("nested");
         SolrInputDocument doc = new SolrInputDocument();
