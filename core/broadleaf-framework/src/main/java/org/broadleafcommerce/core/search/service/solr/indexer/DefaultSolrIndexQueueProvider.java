@@ -27,6 +27,7 @@ import org.broadleafcommerce.core.util.queue.ZookeeperDistributedQueue;
 import org.springframework.core.env.Environment;
 import org.springframework.util.Assert;
 
+import java.io.ObjectInputFilter;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -157,7 +158,16 @@ public class DefaultSolrIndexQueueProvider implements SolrIndexQueueProvider {
 
     protected BlockingQueue<? super SolrUpdateCommand> createDistributedQueue(String queueName) {
         return new ZookeeperDistributedQueue<>(QUEUE_PATH + '/' + queueName, getZookeeper(), MAX_QUEUE_SIZE, true, null,
-                QUEUE_ALLOWED_CLASS_PATTERNS);
+                QUEUE_ALLOWED_CLASS_PATTERNS) {
+            @Override
+            protected ObjectInputFilter getDeserializationFilter() {
+                //Custom SolrUpdateCommand subclasses are allowed; the classes of their fields are still checked by the filter
+                ObjectInputFilter filter = super.getDeserializationFilter();
+                return info -> info.serialClass() != null && SolrUpdateCommand.class.isAssignableFrom(info.serialClass())
+                        ? ObjectInputFilter.Status.ALLOWED
+                        : filter.checkInput(info);
+            }
+        };
     }
 
     protected Lock createLocalLock(String lockName) {

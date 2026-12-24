@@ -26,6 +26,7 @@ import org.apache.zookeeper.server.ZooKeeperServer;
 import org.broadleafcommerce.core.search.service.solr.indexer.DefaultSolrIndexQueueProvider;
 import org.broadleafcommerce.core.search.service.solr.indexer.FullReindexCommand;
 import org.broadleafcommerce.core.search.service.solr.indexer.IncrementalUpdateCommand;
+import org.broadleafcommerce.core.search.service.solr.indexer.SolrUpdateCommand;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
@@ -44,6 +45,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -183,6 +185,16 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
+    public void customSolrUpdateCommandSubclassRoundTrips() throws Exception {
+        ZookeeperDistributedQueue<Serializable> queue = solrQueue("custom");
+        queue.put(new CustomCommand("abc"));
+
+        CustomCommand command = (CustomCommand) queue.poll(5, TimeUnit.SECONDS);
+        Assert.assertNotNull(command);
+        Assert.assertEquals("abc", command.value);
+    }
+
+    @Test
     public void serialVersionMismatchIsNotTreatedAsRejectionAndEntryIsKept() throws Exception {
         ZookeeperDistributedQueue<Serializable> queue = solrQueue("suid");
         byte[] bytes = serialize(new FullReindexCommand());
@@ -214,9 +226,19 @@ public class ZookeeperDistributedQueueDeserializationTest {
         throw new IllegalStateException("class name not found in stream");
     }
 
+    @SuppressWarnings("unchecked")
     private ZookeeperDistributedQueue<Serializable> solrQueue(String name) {
-        return new ZookeeperDistributedQueue<>(DefaultSolrIndexQueueProvider.QUEUE_PATH + '/' + name, zk, 10, true, null,
-                DefaultSolrIndexQueueProvider.QUEUE_ALLOWED_CLASS_PATTERNS);
+        return (ZookeeperDistributedQueue<Serializable>) new DefaultSolrIndexQueueProvider() {
+            @Override
+            protected ZooKeeper getZookeeper() {
+                return zk;
+            }
+
+            @Override
+            public BlockingQueue<? super SolrUpdateCommand> createDistributedQueue(String queueName) {
+                return super.createDistributedQueue(queueName);
+            }
+        }.createDistributedQueue(name);
     }
 
     private static byte[] serialize(Serializable obj) {
@@ -226,6 +248,15 @@ public class ZookeeperDistributedQueueDeserializationTest {
             return baos.toByteArray();
         } catch (IOException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    public static class CustomCommand extends SolrUpdateCommand {
+        private static final long serialVersionUID = 1L;
+        private final String value;
+
+        public CustomCommand(String value) {
+            this.value = value;
         }
     }
 
