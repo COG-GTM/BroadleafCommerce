@@ -39,9 +39,11 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -95,6 +97,21 @@ public class ZookeeperDistributedQueueDeserializationTest {
         Assert.assertEquals("product_1", incremental.getSolrInputDocuments().get(0).getFieldValue("id"));
         Assert.assertEquals(Collections.singletonList("id:old"), incremental.getDeleteQueries());
         Assert.assertTrue(queue.poll(5, TimeUnit.SECONDS) instanceof FullReindexCommand);
+    }
+
+    @Test
+    public void commandsBuiltWithArrayListAndImmutableListsRoundTrip() throws Exception {
+        ZookeeperDistributedQueue<Serializable> queue = solrQueue("lists");
+
+        SolrInputDocument doc = new SolrInputDocument();
+        doc.addField("id", "product_2");
+        doc.addField("tags", new ArrayList<>(List.of("x", "y")));
+        queue.put(new IncrementalUpdateCommand(List.of(doc), new ArrayList<>(List.of("id:a", "id:b"))));
+
+        IncrementalUpdateCommand command = (IncrementalUpdateCommand) queue.poll(5, TimeUnit.SECONDS);
+        Assert.assertNotNull(command);
+        Assert.assertEquals("product_2", command.getSolrInputDocuments().get(0).getFieldValue("id"));
+        Assert.assertEquals(List.of("id:a", "id:b"), command.getDeleteQueries());
     }
 
     @Test

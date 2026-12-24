@@ -83,11 +83,12 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
 
     /**
      * {@link ObjectInputFilter} pattern applied to every element read from Zookeeper. Only resource limits and basic JDK value
-     * and collection types are permitted; every other class is rejected. Additional patterns supplied to the constructor
+     * and collection types are permitted; every other class is rejected. java.lang.Object is not Serializable, so allowing it
+     * only permits Object[] arrays, which ArrayList and List.of(...) use internally. Additional patterns supplied to the constructor
      * are evaluated before this one.
      */
     public static final String DEFAULT_DESERIALIZATION_FILTER = "maxdepth=50;maxrefs=100000;maxarray=100000;maxbytes=1048576;"
-            + "java.lang.String;java.lang.Number;java.lang.Integer;java.lang.Long;java.lang.Short;java.lang.Byte;"
+            + "java.lang.Object;java.lang.String;java.lang.Number;java.lang.Integer;java.lang.Long;java.lang.Short;java.lang.Byte;"
             + "java.lang.Double;java.lang.Float;java.lang.Boolean;java.lang.Character;java.lang.Enum;"
             + "java.math.BigDecimal;java.math.BigInteger;java.util.Date;java.sql.Timestamp;java.util.UUID;"
             + "java.util.ArrayList;java.util.LinkedList;java.util.Arrays$ArrayList;"
