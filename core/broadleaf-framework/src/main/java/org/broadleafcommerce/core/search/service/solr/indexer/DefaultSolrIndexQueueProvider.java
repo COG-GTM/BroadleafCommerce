@@ -57,6 +57,17 @@ public class DefaultSolrIndexQueueProvider implements SolrIndexQueueProvider {
     public static final int MAX_QUEUE_SIZE = 500;
     public static final String LOCK_PATH = "/solr-index/command-lock";
     public static final String QUEUE_PATH = "/solr-index/command-queue";
+    /**
+     * Classes, in addition to {@link ZookeeperDistributedQueue#DEFAULT_DESERIALIZATION_FILTER}, that may be deserialized
+     * from the distributed Solr command queue.
+     */
+    public static final String QUEUE_ALLOWED_CLASS_PATTERNS = "org.broadleafcommerce.core.search.service.solr.indexer.SolrUpdateCommand;"
+            + "org.broadleafcommerce.core.search.service.solr.indexer.FullReindexCommand;"
+            + "org.broadleafcommerce.core.search.service.solr.indexer.CatalogReindexCommand;"
+            + "org.broadleafcommerce.core.search.service.solr.indexer.SiteReindexCommand;"
+            + "org.broadleafcommerce.core.search.service.solr.indexer.IncrementalUpdateCommand;"
+            + "org.apache.solr.common.SolrInputDocument;org.apache.solr.common.SolrDocumentBase;"
+            + "org.apache.solr.common.SolrInputField";
     protected static final Map<String, BlockingQueue<? super SolrUpdateCommand>> QUEUE_REGISTRY = Collections.synchronizedMap(new HashMap<>());
     protected static final Map<String, Lock> LOCK_REGISTRY = Collections.synchronizedMap(new HashMap<>());
     private static final Log LOG = LogFactory.getLog(DefaultSolrIndexQueueProvider.class);
@@ -145,7 +156,8 @@ public class DefaultSolrIndexQueueProvider implements SolrIndexQueueProvider {
     }
 
     protected BlockingQueue<? super SolrUpdateCommand> createDistributedQueue(String queueName) {
-        return new ZookeeperDistributedQueue<>(QUEUE_PATH + '/' + queueName, getZookeeper(), MAX_QUEUE_SIZE);
+        return new ZookeeperDistributedQueue<>(QUEUE_PATH + '/' + queueName, getZookeeper(), MAX_QUEUE_SIZE, true, null,
+                QUEUE_ALLOWED_CLASS_PATTERNS);
     }
 
     protected Lock createLocalLock(String lockName) {
