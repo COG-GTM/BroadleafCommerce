@@ -889,7 +889,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
 
     /**
      * Mechanism to convert a byte array to an object.  Default implementation uses {@link ObjectInputStream}
-     * restricted by {@link #getDeserializationFilter()}.
+     * restricted by {@link #getDeserializationFilter()} and, if one is configured, the JVM-wide jdk.serialFilter.
      *
      * @param bytes
      * @return
@@ -899,7 +899,10 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         ObjectInputStream ois = null;
         try {
             ois = new ObjectInputStream(bais);
-            ois.setObjectInputFilter(getDeserializationFilter());
+            ObjectInputFilter jvmFilter = ObjectInputFilter.Config.getSerialFilter();
+            ois.setObjectInputFilter(jvmFilter == null
+                    ? getDeserializationFilter()
+                    : ObjectInputFilter.merge(getDeserializationFilter(), jvmFilter));
             return ois.readObject();
         } catch (InvalidClassException e) {
             throw new DistributedQueueException("Rejected an element from the Zookeeper queue, " + getQueueFolderPath()
