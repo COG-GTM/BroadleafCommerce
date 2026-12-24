@@ -917,13 +917,14 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         final String[] rejected = {null};
         try {
             ois = new ObjectInputStream(bais);
+            ObjectInputFilter queueFilter = getDeserializationFilter();
             ObjectInputFilter jvmFilter = ObjectInputFilter.Config.getSerialFilter();
-            ObjectInputFilter filter = jvmFilter == null
-                    ? getDeserializationFilter()
-                    : ObjectInputFilter.merge(getDeserializationFilter(), jvmFilter);
+            ObjectInputFilter filter = jvmFilter == null ? queueFilter : ObjectInputFilter.merge(queueFilter, jvmFilter);
             ois.setObjectInputFilter(info -> {
                 ObjectInputFilter.Status status = filter.checkInput(info);
-                if (status == ObjectInputFilter.Status.REJECTED) {
+                //Only a rejection by the queue's own filter marks the entry for discarding; a rejection by this node's
+                //jdk.serialFilter alone leaves it in the queue for other nodes
+                if (status == ObjectInputFilter.Status.REJECTED && queueFilter.checkInput(info) == ObjectInputFilter.Status.REJECTED) {
                     rejected[0] = info.serialClass() == null ? "a stream limit" : info.serialClass().getName();
                 }
                 return status;
