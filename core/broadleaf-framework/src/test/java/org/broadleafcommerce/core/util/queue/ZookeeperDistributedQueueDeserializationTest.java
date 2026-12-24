@@ -175,6 +175,14 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
+    public void customPatternsCannotBlockReadingQueueCapacityMetadata() {
+        new ZookeeperDistributedQueue<>("/restricted", zk, 10, true, null, "!java.lang.*");
+        ZookeeperDistributedQueue<Serializable> queue = new ZookeeperDistributedQueue<>("/restricted", zk, 10, true, null,
+                "!java.lang.*");
+        Assert.assertEquals(42, queue.deserialize(serialize(42)));
+    }
+
+    @Test
     public void serialVersionMismatchIsNotTreatedAsRejectionAndEntryIsKept() throws Exception {
         ZookeeperDistributedQueue<Serializable> queue = solrQueue("suid");
         byte[] bytes = serialize(new FullReindexCommand());

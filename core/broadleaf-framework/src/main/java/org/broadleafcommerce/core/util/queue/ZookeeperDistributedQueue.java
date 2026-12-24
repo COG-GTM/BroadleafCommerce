@@ -191,7 +191,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         this.deserializationFilter = ObjectInputFilter.Config.createFilter(
                 allowedClassPatterns == null || allowedClassPatterns.trim().isEmpty()
                         ? DEFAULT_DESERIALIZATION_FILTER
-                        : allowedClassPatterns.trim() + ';' + DEFAULT_DESERIALIZATION_FILTER
+                        //java.lang.Integer is always allowed first because the queue's capacity metadata is stored as one
+                        : "java.lang.Integer;" + allowedClassPatterns.trim() + ';' + DEFAULT_DESERIALIZATION_FILTER
         );
         if (acls == null || acls.isEmpty()) {
             this.acls = ZooDefs.Ids.OPEN_ACL_UNSAFE;
