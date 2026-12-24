@@ -191,8 +191,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         this.deserializationFilter = ObjectInputFilter.Config.createFilter(
                 allowedClassPatterns == null || allowedClassPatterns.trim().isEmpty()
                         ? DEFAULT_DESERIALIZATION_FILTER
-                        //java.lang.Integer is always allowed first because the queue's capacity metadata is stored as one
-                        : "java.lang.Integer;" + allowedClassPatterns.trim() + ';' + DEFAULT_DESERIALIZATION_FILTER
+                        //java.lang.Integer (and its superclass) is always allowed first because the queue's capacity metadata is stored as one
+                        : "java.lang.Integer;java.lang.Number;" + allowedClassPatterns.trim() + ';' + DEFAULT_DESERIALIZATION_FILTER
         );
         if (acls == null || acls.isEmpty()) {
             this.acls = ZooDefs.Ids.OPEN_ACL_UNSAFE;
@@ -910,7 +910,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     protected Object deserialize(byte[] bytes) {
         ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
         ObjectInputStream ois = null;
-        final boolean[] rejected = {false};
+        final String[] rejected = {null};
         try {
             ois = new ObjectInputStream(bais);
             ObjectInputFilter jvmFilter = ObjectInputFilter.Config.getSerialFilter();
@@ -920,15 +920,15 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             ois.setObjectInputFilter(info -> {
                 ObjectInputFilter.Status status = filter.checkInput(info);
                 if (status == ObjectInputFilter.Status.REJECTED) {
-                    rejected[0] = true;
+                    rejected[0] = info.serialClass() == null ? "a stream limit" : info.serialClass().getName();
                 }
                 return status;
             });
             return ois.readObject();
         } catch (InvalidClassException e) {
-            if (rejected[0]) {
+            if (rejected[0] != null) {
                 throw new DeserializationRejectedException("Rejected an element from the Zookeeper queue, " + getQueueFolderPath()
-                        + ", because it contains a class that is not allowed to be deserialized.", e);
+                        + ", because it exceeds the deserialization filter: " + rejected[0], e);
             }
             throw new DistributedQueueException("Unable to deserialze an element from the Zookeeper queue.", e);
         } catch (IOException | ClassNotFoundException e) {
