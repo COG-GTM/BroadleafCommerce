@@ -101,6 +101,18 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             + "java.util.Collections$UnmodifiableSet;java.util.ImmutableCollections$CollSer;"
             + "!*";
 
+    /**
+     * Thrown by {@link #deserialize(byte[])} when the deserialization filter rejects a class in a queue element.
+     */
+    public static class DeserializationRejectedException extends DistributedQueueException {
+
+        private static final long serialVersionUID = 1L;
+
+        public DeserializationRejectedException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
     protected final Object QUEUE_MONITOR = new Object();
     private final String queueFolderPath;
     private final ZooKeeper zk;
@@ -699,10 +711,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                                                 @SuppressWarnings("unchecked")
                                                 T element = (T) deserialize(data);
                                                 deserialized = element;
-                                            } catch (DistributedQueueException e) {
-                                                if (!(e.getCause() instanceof InvalidClassException)) {
-                                                    throw e;
-                                                }
+                                            } catch (DeserializationRejectedException e) {
                                                 LOG.error("Discarding disallowed entry " + entryName + " from the Zookeeper queue.", e);
                                                 deserialized = null;
                                                 if (!remove) {
@@ -897,16 +906,27 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     protected Object deserialize(byte[] bytes) {
         ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
         ObjectInputStream ois = null;
+        final boolean[] rejected = {false};
         try {
             ois = new ObjectInputStream(bais);
             ObjectInputFilter jvmFilter = ObjectInputFilter.Config.getSerialFilter();
-            ois.setObjectInputFilter(jvmFilter == null
+            ObjectInputFilter filter = jvmFilter == null
                     ? getDeserializationFilter()
-                    : ObjectInputFilter.merge(getDeserializationFilter(), jvmFilter));
+                    : ObjectInputFilter.merge(getDeserializationFilter(), jvmFilter);
+            ois.setObjectInputFilter(info -> {
+                ObjectInputFilter.Status status = filter.checkInput(info);
+                if (status == ObjectInputFilter.Status.REJECTED) {
+                    rejected[0] = true;
+                }
+                return status;
+            });
             return ois.readObject();
         } catch (InvalidClassException e) {
-            throw new DistributedQueueException("Rejected an element from the Zookeeper queue, " + getQueueFolderPath()
-                    + ", because it contains a class that is not allowed to be deserialized.", e);
+            if (rejected[0]) {
+                throw new DeserializationRejectedException("Rejected an element from the Zookeeper queue, " + getQueueFolderPath()
+                        + ", because it contains a class that is not allowed to be deserialized.", e);
+            }
+            throw new DistributedQueueException("Unable to deserialze an element from the Zookeeper queue.", e);
         } catch (IOException | ClassNotFoundException e) {
             throw new DistributedQueueException("Unable to deserialze an element from the Zookeeper queue.", e);
         } finally {

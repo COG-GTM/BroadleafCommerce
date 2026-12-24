@@ -146,11 +146,43 @@ public class ZookeeperDistributedQueueDeserializationTest {
         try {
             queue.deserialize(serialize(new FullReindexCommand()));
             Assert.fail("Expected the default filter to reject FullReindexCommand");
-        } catch (DistributedBlockingQueue.DistributedQueueException expected) {
+        } catch (ZookeeperDistributedQueue.DeserializationRejectedException expected) {
             Assert.assertTrue(expected.getCause() instanceof java.io.InvalidClassException);
         }
         Assert.assertEquals(42, queue.deserialize(serialize(42)));
         Assert.assertEquals("text", queue.deserialize(serialize("text")));
+    }
+
+    @Test
+    public void serialVersionMismatchIsNotTreatedAsRejectionAndEntryIsKept() throws Exception {
+        ZookeeperDistributedQueue<Serializable> queue = solrQueue("suid");
+        byte[] bytes = serialize(new FullReindexCommand());
+        byte[] name = FullReindexCommand.class.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int suidOffset = indexOf(bytes, name) + name.length;
+        bytes[suidOffset + 7] ^= 0x7F;
+        String entry = zk.create(queue.getQueueEntryFolder() + "/dz-queue-entry", bytes, ZooDefs.Ids.OPEN_ACL_UNSAFE,
+                CreateMode.PERSISTENT_SEQUENTIAL);
+
+        try {
+            queue.poll();
+            Assert.fail("Expected a serialVersionUID mismatch to surface as an error");
+        } catch (DistributedBlockingQueue.DistributedQueueException expected) {
+            Assert.assertFalse(expected instanceof ZookeeperDistributedQueue.DeserializationRejectedException);
+        }
+        Assert.assertNotNull("entry must not be discarded", zk.exists(entry, false));
+    }
+
+    private static int indexOf(byte[] haystack, byte[] needle) {
+        outer:
+        for (int i = 0; i <= haystack.length - needle.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) {
+                    continue outer;
+                }
+            }
+            return i;
+        }
+        throw new IllegalStateException("class name not found in stream");
     }
 
     private ZookeeperDistributedQueue<Serializable> solrQueue(String name) {
