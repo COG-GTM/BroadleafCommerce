@@ -117,6 +117,17 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
+    public void commandsBuiltWithCollectionsNCopiesRoundTrip() throws Exception {
+        ZookeeperDistributedQueue<Serializable> queue = solrQueue("ncopies");
+
+        queue.put(new IncrementalUpdateCommand(Collections.emptyList(), Collections.nCopies(2, "id:a")));
+
+        IncrementalUpdateCommand command = (IncrementalUpdateCommand) queue.poll(5, TimeUnit.SECONDS);
+        Assert.assertNotNull(command);
+        Assert.assertEquals(List.of("id:a", "id:a"), command.getDeleteQueries());
+    }
+
+    @Test
     public void disallowedClassIsRejectedWithoutRunningItsReadObject() throws Exception {
         ZookeeperDistributedQueue<Serializable> queue = solrQueue("malicious");
         String entryFolder = queue.getQueueEntryFolder();
