@@ -680,6 +680,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                 }
 
                 if (locked) {
+                    long readStart = System.currentTimeMillis();
                     try {
                         List<String> entryNames = executeOperation(new GenericOperation<List<String>>() {
                             @Override
@@ -762,6 +763,12 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
 
                             if (!out.isEmpty() || timeout == 0L) {
                                 return out;
+                            }
+                            if (timeout > 0L) {
+                                waitTime -= System.currentTimeMillis() - readStart;
+                                if (waitTime <= 0L) {
+                                    return out;
+                                }
                             }
                             //Every entry read was a rejected element that has been discarded, so read the queue again.
                         } else {
