@@ -40,6 +40,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.Vector;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Regression tests for CWE-502: {@link ZookeeperDistributedQueue#deserialize(byte[])} must only instantiate allow-listed classes.
@@ -149,6 +151,33 @@ public class ZookeeperDistributedQueueDeserializationTest {
         EasyMock.replay(extended);
 
         Assert.assertTrue(extended.deserialize(extended.serialize(new Allowed())) instanceof Allowed);
+    }
+
+    @Test
+    public void roundTripsOtherStandardListImplementations() {
+        List<String> deleteQueries = Collections.synchronizedList(new ArrayList<>(List.of("id:1")));
+        IncrementalUpdateCommand command = new IncrementalUpdateCommand(new Vector<>(List.of(new SolrInputDocument())), deleteQueries);
+        IncrementalUpdateCommand result = (IncrementalUpdateCommand) queue.deserialize(queue.serialize(command));
+        Assert.assertEquals(1, result.getSolrInputDocuments().size());
+        Assert.assertEquals(List.of("id:1"), result.getDeleteQueries());
+
+        CopyOnWriteArrayList<String> copyOnWrite = new CopyOnWriteArrayList<>(List.of("a"));
+        Assert.assertEquals(copyOnWrite, queue.deserialize(queue.serialize(copyOnWrite)));
+    }
+
+    @Test
+    public void overrideWithoutRejectAllStillRejectsUnlistedClasses() {
+        for (String pattern : new String[] {"", Allowed.class.getName()}) {
+            ZookeeperDistributedQueue<Serializable> overridden = EasyMock.partialMockBuilder(ZookeeperDistributedQueue.class)
+                    .addMockedMethod("getDeserializationFilterPattern")
+                    .createMock();
+            EasyMock.expect(overridden.getDeserializationFilterPattern()).andReturn(pattern).anyTimes();
+            EasyMock.replay(overridden);
+            queue = overridden;
+
+            assertRejected(queue.serialize(new Gadget()));
+        }
+        Assert.assertFalse("Gadget.readObject must never run", Gadget.readObjectInvoked);
     }
 
     private void assertRejected(byte[] payload) {

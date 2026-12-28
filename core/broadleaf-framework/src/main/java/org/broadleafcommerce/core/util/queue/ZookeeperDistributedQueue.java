@@ -110,6 +110,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             "java.time.Ser",
             "java.util.ArrayList",
             "java.util.LinkedList",
+            "java.util.Vector",
+            "java.util.concurrent.CopyOnWriteArrayList",
             "java.util.Map$Entry",
             "java.util.HashMap",
             "java.util.LinkedHashMap",
@@ -134,6 +136,9 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             "java.util.Collections$UnmodifiableRandomAccessList",
             "java.util.Collections$UnmodifiableMap",
             "java.util.Collections$UnmodifiableSet",
+            "java.util.Collections$SynchronizedCollection",
+            "java.util.Collections$SynchronizedList",
+            "java.util.Collections$SynchronizedRandomAccessList",
             "org.broadleafcommerce.core.search.service.solr.indexer.SolrUpdateCommand",
             "org.broadleafcommerce.core.search.service.solr.indexer.FullReindexCommand",
             "org.broadleafcommerce.core.search.service.solr.indexer.CatalogReindexCommand",
@@ -888,7 +893,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
 
     /**
      * Returns the {@link ObjectInputFilter} pattern (see {@link ObjectInputFilter.Config#createFilter(String)}) that restricts which
-     * classes {@link #deserialize(byte[])} will instantiate. The pattern should end with {@code !*} so that unlisted classes are rejected.
+     * classes {@link #deserialize(byte[])} will instantiate. Classes the pattern does not explicitly allow are always rejected.
      *
      * @return
      */
@@ -908,7 +913,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         ObjectInputStream ois = null;
         try {
             ois = new ObjectInputStream(bais);
-            ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(getDeserializationFilterPattern());
+            ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(getDeserializationFilterPattern() + ";!*");
             ObjectInputFilter jvmWideFilter = ObjectInputFilter.Config.getSerialFilter();
             if (jvmWideFilter != null) {
                 filter = ObjectInputFilter.merge(filter, jvmWideFilter);
