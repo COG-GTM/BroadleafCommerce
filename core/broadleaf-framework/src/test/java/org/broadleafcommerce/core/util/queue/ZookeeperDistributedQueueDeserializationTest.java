@@ -36,6 +36,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -137,6 +138,25 @@ public class ZookeeperDistributedQueueDeserializationTest {
             List<Object> next = new ArrayList<>();
             current.add(next);
             current = next;
+        }
+        assertRejected(queue.serialize((Serializable) root));
+    }
+
+    @Test(timeout = 10000)
+    public void rejectsNestedHashSetBombBeforeExhaustingCpu() {
+        Set<Object> root = new HashSet<>();
+        Set<Object> s1 = root;
+        Set<Object> s2 = new HashSet<>();
+        for (int i = 0; i < 30; i++) {
+            Set<Object> t1 = new HashSet<>();
+            Set<Object> t2 = new HashSet<>();
+            t1.add("x");
+            s1.add(t1);
+            s1.add(t2);
+            s2.add(t1);
+            s2.add(t2);
+            s1 = t1;
+            s2 = t2;
         }
         assertRejected(queue.serialize((Serializable) root));
     }

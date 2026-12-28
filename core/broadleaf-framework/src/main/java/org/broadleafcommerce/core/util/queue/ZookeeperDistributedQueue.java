@@ -86,7 +86,7 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
      * Override {@link #getDeserializationFilterPattern()} to allow additional types.
      */
     public static final String DEFAULT_DESERIALIZATION_FILTER_PATTERN = String.join(";",
-            "maxdepth=50",
+            "maxdepth=25",
             "maxarray=1000000",
             "maxrefs=1000000",
             "java.lang.Object",
