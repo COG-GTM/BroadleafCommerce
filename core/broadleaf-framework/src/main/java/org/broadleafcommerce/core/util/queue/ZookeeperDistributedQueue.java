@@ -913,7 +913,12 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         ObjectInputStream ois = null;
         try {
             ois = new ObjectInputStream(bais);
-            ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(getDeserializationFilterPattern() + ";!*");
+            String pattern = getDeserializationFilterPattern();
+            if (pattern == null) {
+                // an override may not be initialized yet when the constructor reads the queue capacity
+                pattern = DEFAULT_DESERIALIZATION_FILTER_PATTERN;
+            }
+            ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(pattern + ";!*");
             ObjectInputFilter jvmWideFilter = ObjectInputFilter.Config.getSerialFilter();
             if (jvmWideFilter != null) {
                 filter = ObjectInputFilter.merge(filter, jvmWideFilter);

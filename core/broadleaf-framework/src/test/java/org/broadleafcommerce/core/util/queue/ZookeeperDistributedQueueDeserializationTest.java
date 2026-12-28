@@ -166,6 +166,20 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
+    public void nullOverridePatternFallsBackToDefault() {
+        ZookeeperDistributedQueue<Serializable> overridden = EasyMock.partialMockBuilder(ZookeeperDistributedQueue.class)
+                .addMockedMethod("getDeserializationFilterPattern")
+                .createMock();
+        EasyMock.expect(overridden.getDeserializationFilterPattern()).andReturn(null).anyTimes();
+        EasyMock.replay(overridden);
+        queue = overridden;
+
+        Assert.assertEquals(Integer.valueOf(100), queue.deserialize(queue.serialize(100)));
+        assertRejected(queue.serialize(new Gadget()));
+        Assert.assertFalse("Gadget.readObject must never run", Gadget.readObjectInvoked);
+    }
+
+    @Test
     public void overrideWithoutRejectAllStillRejectsUnlistedClasses() {
         for (String pattern : new String[] {"", Allowed.class.getName()}) {
             ZookeeperDistributedQueue<Serializable> overridden = EasyMock.partialMockBuilder(ZookeeperDistributedQueue.class)
