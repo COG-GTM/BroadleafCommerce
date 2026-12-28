@@ -37,7 +37,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 /**
  * Regression tests for CWE-502: {@link ZookeeperDistributedQueue#deserialize(byte[])} must only instantiate allow-listed classes.
@@ -83,6 +85,20 @@ public class ZookeeperDistributedQueueDeserializationTest {
         Assert.assertEquals(Collections.singletonList("id:product-2"), result.getDeleteQueries());
 
         Assert.assertTrue(queue.deserialize(queue.serialize(new FullReindexCommand())) instanceof FullReindexCommand);
+    }
+
+    @Test
+    public void roundTripsImmutableCollections() {
+        IncrementalUpdateCommand command = new IncrementalUpdateCommand(List.of(new SolrInputDocument()), List.of("id:1", "id:2", "id:3"));
+        IncrementalUpdateCommand result = (IncrementalUpdateCommand) queue.deserialize(queue.serialize(command));
+        Assert.assertEquals(1, result.getSolrInputDocuments().size());
+        Assert.assertEquals(List.of("id:1", "id:2", "id:3"), result.getDeleteQueries());
+
+        Assert.assertEquals(List.of(), queue.deserialize(queue.serialize((Serializable) List.of())));
+        Assert.assertEquals(Set.of("a", "b", "c"), queue.deserialize(queue.serialize((Serializable) Set.of("a", "b", "c"))));
+        Assert.assertEquals(Set.of("a"), queue.deserialize(queue.serialize((Serializable) Set.of("a"))));
+        Assert.assertEquals(Map.of("k", "v"), queue.deserialize(queue.serialize((Serializable) Map.of("k", "v"))));
+        Assert.assertEquals(Map.of("k1", "v1", "k2", "v2"), queue.deserialize(queue.serialize((Serializable) Map.of("k1", "v1", "k2", "v2"))));
     }
 
     @Test
