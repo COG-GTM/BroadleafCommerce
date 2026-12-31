@@ -918,7 +918,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
                 // a subclass override may not be initialized yet when the constructor reads the queue capacity
                 pattern = DEFAULT_DESERIALIZATION_FILTER_PATTERN;
             }
-            ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(pattern + ";!*");
+            // the queue's own capacity record is an Integer, so it must stay readable whatever the override allows
+            ObjectInputFilter filter = ObjectInputFilter.Config.createFilter("java.lang.Number;java.lang.Integer;" + pattern + ";!*");
             ObjectInputFilter jvmWideFilter = ObjectInputFilter.Config.getSerialFilter();
             if (jvmWideFilter != null) {
                 filter = ObjectInputFilter.merge(filter, jvmWideFilter);

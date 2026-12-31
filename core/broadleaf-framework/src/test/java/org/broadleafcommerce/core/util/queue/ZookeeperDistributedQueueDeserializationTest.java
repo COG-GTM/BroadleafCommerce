@@ -162,6 +162,13 @@ public class ZookeeperDistributedQueueDeserializationTest {
         Assert.assertFalse("Gadget.readObject must never run", Gadget.readObjectInvoked);
     }
 
+    @Test
+    public void payloadOnlyOverrideStillReadsQueueCapacity() {
+        queue = mockWithPattern(Allowed.class.getName());
+        Assert.assertEquals(Integer.valueOf(500), queue.deserialize(queue.serialize(500)));
+        Assert.assertTrue(queue.deserialize(queue.serialize(new Allowed())) instanceof Allowed);
+    }
+
     private ZookeeperDistributedQueue<Serializable> mockWithPattern(String pattern) {
         ZookeeperDistributedQueue<Serializable> mock = EasyMock.partialMockBuilder(ZookeeperDistributedQueue.class)
                 .addMockedMethod("getDeserializationFilterPattern")
