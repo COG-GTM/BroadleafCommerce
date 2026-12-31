@@ -38,6 +38,7 @@ import org.springframework.util.Assert;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
@@ -78,6 +79,75 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     public static final int DEFAULT_MAX_QUEUE_SIZE = 500;
     private static final Log LOG = LogFactory.getLog(ZookeeperDistributedQueue.class);
     private static final String QUEUE_ENTRY_NAME = "dz-queue-entry";
+
+    /**
+     * Default {@link ObjectInputFilter} pattern applied by {@link #deserialize(byte[])}. Only JDK value / collection types and the
+     * Solr update commands that Broadleaf puts on this queue are allowed; every other class is rejected before it is instantiated.
+     * Override {@link #getDeserializationFilterPattern()} to allow additional types.
+     */
+    public static final String DEFAULT_DESERIALIZATION_FILTER_PATTERN = String.join(";",
+            "maxdepth=25",
+            "maxarray=1000000",
+            "maxrefs=1000000",
+            "java.lang.Object",
+            "java.lang.Number",
+            "java.lang.Boolean",
+            "java.lang.Character",
+            "java.lang.Byte",
+            "java.lang.Short",
+            "java.lang.Integer",
+            "java.lang.Long",
+            "java.lang.Float",
+            "java.lang.Double",
+            "java.lang.String",
+            "java.lang.Enum",
+            "java.math.BigInteger",
+            "java.math.BigDecimal",
+            "java.util.Date",
+            "java.sql.Timestamp",
+            "java.util.UUID",
+            "java.util.Locale",
+            "java.time.Ser",
+            "java.util.ArrayList",
+            "java.util.LinkedList",
+            "java.util.Vector",
+            "java.util.concurrent.CopyOnWriteArrayList",
+            "java.util.Map$Entry",
+            "java.util.HashMap",
+            "java.util.LinkedHashMap",
+            "java.util.HashSet",
+            "java.util.LinkedHashSet",
+            "java.util.Arrays$ArrayList",
+            "java.util.CollSer",
+            "java.util.ImmutableCollections$List12",
+            "java.util.ImmutableCollections$ListN",
+            "java.util.ImmutableCollections$Set12",
+            "java.util.ImmutableCollections$SetN",
+            "java.util.ImmutableCollections$Map1",
+            "java.util.ImmutableCollections$MapN",
+            "java.util.Collections$EmptyList",
+            "java.util.Collections$EmptyMap",
+            "java.util.Collections$EmptySet",
+            "java.util.Collections$SingletonList",
+            "java.util.Collections$SingletonMap",
+            "java.util.Collections$SingletonSet",
+            "java.util.Collections$UnmodifiableCollection",
+            "java.util.Collections$UnmodifiableList",
+            "java.util.Collections$UnmodifiableRandomAccessList",
+            "java.util.Collections$UnmodifiableMap",
+            "java.util.Collections$UnmodifiableSet",
+            "java.util.Collections$SynchronizedCollection",
+            "java.util.Collections$SynchronizedList",
+            "java.util.Collections$SynchronizedRandomAccessList",
+            "org.broadleafcommerce.core.search.service.solr.indexer.SolrUpdateCommand",
+            "org.broadleafcommerce.core.search.service.solr.indexer.FullReindexCommand",
+            "org.broadleafcommerce.core.search.service.solr.indexer.CatalogReindexCommand",
+            "org.broadleafcommerce.core.search.service.solr.indexer.SiteReindexCommand",
+            "org.broadleafcommerce.core.search.service.solr.indexer.IncrementalUpdateCommand",
+            "org.apache.solr.common.SolrDocumentBase",
+            "org.apache.solr.common.SolrInputDocument",
+            "org.apache.solr.common.SolrInputField",
+            "!*");
 
     protected final Object QUEUE_MONITOR = new Object();
     private final String queueFolderPath;
@@ -822,7 +892,18 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
     }
 
     /**
-     * Mechanism to convert a byte array to an object.  Default implementation uses {@link ObjectInputStream}.
+     * Returns the {@link ObjectInputFilter} pattern (see {@link ObjectInputFilter.Config#createFilter(String)}) that restricts which
+     * classes {@link #deserialize(byte[])} will instantiate. Classes the pattern does not explicitly allow are always rejected.
+     *
+     * @return
+     */
+    protected String getDeserializationFilterPattern() {
+        return DEFAULT_DESERIALIZATION_FILTER_PATTERN;
+    }
+
+    /**
+     * Mechanism to convert a byte array to an object.  Default implementation uses {@link ObjectInputStream}, restricted by
+     * {@link #getDeserializationFilterPattern()} and any JVM-wide {@code jdk.serialFilter}.
      *
      * @param bytes
      * @return
@@ -832,6 +913,17 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
         ObjectInputStream ois = null;
         try {
             ois = new ObjectInputStream(bais);
+            String pattern = getDeserializationFilterPattern();
+            if (pattern == null) {
+                // a subclass override may not be initialized yet when the constructor reads the queue capacity
+                pattern = DEFAULT_DESERIALIZATION_FILTER_PATTERN;
+            }
+            ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(pattern + ";!*");
+            ObjectInputFilter jvmWideFilter = ObjectInputFilter.Config.getSerialFilter();
+            if (jvmWideFilter != null) {
+                filter = ObjectInputFilter.merge(filter, jvmWideFilter);
+            }
+            ois.setObjectInputFilter(filter);
             return ois.readObject();
         } catch (IOException | ClassNotFoundException e) {
             throw new DistributedQueueException("Unable to deserialze an element from the Zookeeper queue.", e);
