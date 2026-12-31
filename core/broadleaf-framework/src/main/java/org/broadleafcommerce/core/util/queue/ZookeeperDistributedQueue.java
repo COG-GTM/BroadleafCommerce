@@ -926,7 +926,8 @@ public class ZookeeperDistributedQueue<T extends Serializable> implements Distri
             }
             ois.setObjectInputFilter(filter);
             return ois.readObject();
-        } catch (IOException | ClassNotFoundException e) {
+        } catch (IOException | ClassNotFoundException | StackOverflowError e) {
+            // StackOverflowError: self-referencing collections recurse in hashCode() while being rebuilt, outside the filter's limits
             throw new DistributedQueueException("Unable to deserialze an element from the Zookeeper queue.", e);
         } finally {
             if (ois != null) {

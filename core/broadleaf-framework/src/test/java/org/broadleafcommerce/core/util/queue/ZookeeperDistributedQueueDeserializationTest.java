@@ -147,6 +147,20 @@ public class ZookeeperDistributedQueueDeserializationTest {
     }
 
     @Test
+    public void rejectsSelfReferencingCollectionAsQueueException() {
+        HashSet<Object> set = new HashSet<>();
+        ArrayList<Object> list = new ArrayList<>();
+        set.add(list);
+        list.add(list);
+        try {
+            queue.deserialize(queue.serialize(set));
+            Assert.fail("Expected a self-referencing collection to be rejected");
+        } catch (DistributedQueueException e) {
+            Assert.assertTrue(String.valueOf(e.getCause()), e.getCause() instanceof StackOverflowError);
+        }
+    }
+
+    @Test
     public void subclassCanExtendAllowlist() {
         ZookeeperDistributedQueue<Serializable> extended = mockWithPattern(
                 Allowed.class.getName() + ";" + ZookeeperDistributedQueue.DEFAULT_DESERIALIZATION_FILTER_PATTERN);
